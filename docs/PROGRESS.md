@@ -24,7 +24,8 @@
 - `npm run audio:check`: PASS (5/5 files)
 - `npm run typecheck`: PASS (`tsc --noEmit`, 0 errors)
 - `npm run lint`: PASS (`eslint .`, 0 errors/warnings)
-- `npm test -- --watchAll=false`: PASS (8 suites, 32 tests)
+- `npm test -- --watchAll=false`: PASS (9 suites, 36 tests — including `backgroundFrozenTimers.test.ts` with `setTimeout`/`setInterval` completely frozen)
+- **Emulator 10-min lock-screen verification (`emulator-5554`, NOT a real phone):** PASS — built debug APK, confirmed merged manifest has no `RECORD_AUDIO`, ran 10m locked (`mWakefulness=Asleep`) with `CentralizedForegroundService` (`mediaPlayback`) + `PLAYING(3)`, logged **13** automatic track switches and **10** 60s heartbeats (full logs in `docs/TEST-LOG.md`).
 
 ### Human Tests Remaining (Gate 1)
 - Logged in `docs/HUMAN-TESTS.md` and `docs/OVERNIGHT-TEST.md`. Do NOT proceed to Sprint 3 until Gate 1 passes on a real Android phone.

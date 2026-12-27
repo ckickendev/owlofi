@@ -1,4 +1,5 @@
 import Storage from 'expo-sqlite/kv-store';
+import type { AudioClock, AudioTimerHandle } from './audioClock';
 import type {
   NightSessionLog,
   PlaybackMode,
@@ -7,7 +8,7 @@ import type {
 } from './types';
 
 export const SESSION_LOG_STORAGE_KEY = 'owlofi.overnight_sessions.v1';
-export const HEARTBEAT_INTERVAL_MS = 60_000;
+export const HEARTBEAT_INTERVAL_SEC = 60;
 const MAX_STORED_SESSIONS = 30;
 
 export interface KeyValueStorage {
@@ -19,7 +20,7 @@ export class SessionLogger {
   private readonly storage: KeyValueStorage;
   private readonly now: () => number;
   private activeSessionId: string | null = null;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private heartbeatHandle: AudioTimerHandle | null = null;
   private getTrackSwitchCount: () => number = () => 0;
 
   constructor(options?: { storage?: KeyValueStorage; now?: () => number }) {
@@ -65,7 +66,8 @@ export class SessionLogger {
   public async startSession(
     sceneId: SceneId,
     mode: PlaybackMode,
-    getTrackSwitchCount: () => number
+    getTrackSwitchCount: () => number,
+    clock?: AudioClock
   ): Promise<NightSessionLog> {
     this.stopHeartbeat();
     this.getTrackSwitchCount = getTrackSwitchCount;
@@ -88,11 +90,24 @@ export class SessionLogger {
     await this.saveSessions(next);
 
     this.activeSessionId = id;
-    this.heartbeatTimer = setInterval(() => {
-      void this.recordHeartbeat();
-    }, HEARTBEAT_INTERVAL_MS);
+    if (clock) {
+      this.startHeartbeat(clock);
+    }
 
     return entry;
+  }
+
+  public startHeartbeat(clock: AudioClock): void {
+    this.stopHeartbeat();
+    if (!this.activeSessionId || !clock.isRunning) {
+      return;
+    }
+    this.heartbeatHandle = clock.scheduleInterval(
+      HEARTBEAT_INTERVAL_SEC,
+      () => {
+        void this.recordHeartbeat();
+      }
+    );
   }
 
   public async recordHeartbeat(): Promise<void> {
@@ -119,6 +134,9 @@ export class SessionLogger {
 
     if (found) {
       await this.saveSessions(updated);
+      console.info(
+        `[Owlofi] heartbeat: switches=${switches} at=${new Date(timestamp).toISOString()}`
+      );
     }
   }
 
@@ -154,10 +172,8 @@ export class SessionLogger {
   }
 
   public stopHeartbeat(): void {
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
+    this.heartbeatHandle?.cancel();
+    this.heartbeatHandle = null;
   }
 
   private async saveSessions(sessions: NightSessionLog[]): Promise<void> {

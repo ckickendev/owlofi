@@ -94,13 +94,8 @@ async function flushMicrotasks(): Promise<void> {
 
 describe('AudioEngine Sprint 2 (background, interruptions, routeChange, sleep timer)', () => {
   beforeEach(() => {
-    jest.useFakeTimers();
     jest.clearAllMocks();
     mockContexts = [];
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
   });
 
   it('resumes after interruption only when shouldResume is true', async () => {
@@ -224,16 +219,17 @@ describe('AudioEngine Sprint 2 (background, interruptions, routeChange, sleep ti
     expect(engine.getSnapshot().state).toBe('playing');
     expect(engine.getSnapshot().sleepTimerEndAtMs).toBe(expectedEndAt);
 
-    // timerGain is gains[0] (created first in AudioEngine.start)
-    const timerGain = mockContexts[0].gains[0].gain;
+    // timerGain is gains[1] (gains[0] is AudioContextClock silentSink)
+    const timerGain = mockContexts[0].gains[1].gain;
     expect(timerGain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
       0.0,
       600 + 2400
     );
 
-    // Advance wall clock and timers to original endAt -> stops cleanly & hides notification
-    wallClockMs = expectedEndAt;
-    jest.advanceTimersByTime(2400 * 1000);
+    // Advance AudioContext clock and wall clock to original endAt -> stops cleanly & hides notification
+    await mockContexts[0].advanceAudioTime(2401, (_t, delta) => {
+      wallClockMs += Math.round(delta * 1000);
+    });
     await flushMicrotasks();
 
     expect(engine.getSnapshot().state).toBe('idle');

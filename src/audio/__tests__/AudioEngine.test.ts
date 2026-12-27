@@ -165,10 +165,10 @@ describe('AudioEngine (core playback)', () => {
     });
 
     await engine.start('rain-window', 'chill');
-    expect(engine.getSnapshot().currentTrackId).toBe('m1');
+    expect(engine.getSnapshot().currentTrackId).toBe('rain-window-m1');
 
     await engine.nextTrack();
-    expect(engine.getSnapshot().currentTrackId).toBe('m2');
+    expect(engine.getSnapshot().currentTrackId).toBe('rain-window-m2');
     expect(engine.getSnapshot().trackSwitchCount).toBe(1);
 
     await engine.stop();

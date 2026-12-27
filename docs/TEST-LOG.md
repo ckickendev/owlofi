@@ -1,6 +1,6 @@
-# Real-Device Test Log
+# Real-Device & Emulator Test Log
 
-Record results of manual tests performed on real devices (or clearly labeled emulator tests).
+Record results of manual tests performed on real devices (and clearly labeled emulator tests).
 AI must never mark real-device tests as passed unless actually run on a real device.
 
 ## Template
@@ -11,4 +11,68 @@ AI must never mark real-device tests as passed unless actually run on a real dev
 
 ## Entries
 
-_No real-device tests recorded yet._
+| Date | Sprint | Device / OS | Test case | Result | Notes |
+|---|---|---|---|---|---|
+| 2026-12-27 | Sprint 2 (`fix background timers`) | **Android Emulator** (`Medium_Phone_API_37.0:5554`, `x86_64`, API 37) — **NOT a real phone** | Development build (`assembleDebug`), merged manifest check, first-play notification prompt, and **10-minute locked-screen playback** (`AudioContextClock`) | PASS (emulator only; Gate 1 real-phone tests still PENDING) | 13 automatic track switches + 10 heartbeats (60.0s interval) while `mWakefulness=Asleep`; 14 switches shown in UI on wake. Merged manifest confirmed zero `RECORD_AUDIO`. |
+
+### 2026-12-27 — Emulator 10-Minute Lock-Screen Evidence (`emulator-5554`)
+
+- **Build:** `android/app/build/outputs/apk/debug/app-debug.apk` (`assembleDebug -PreactNativeArchitectures=x86_64`, `BUILD SUCCESSFUL`).
+- **Merged manifest check (`android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml`):**
+  - Present: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `com.swmansion.audioapi.system.CentralizedForegroundService`.
+  - Absent: `android.permission.RECORD_AUDIO` (0 matches).
+- **Lock-screen window:** Started playback at `19:52:40`, locked screen (`KEYCODE_SLEEP`, `mWakefulness=Dozing` -> `mWakefulness=Asleep`), inspected after ~10m 30s **before** unlocking.
+- **Counts while locked (`mWakefulness=Asleep`):**
+  - Automatic track switches: **13** (`#1`..`#13`, zero consecutive repeats; `14` on UI immediately upon unlock).
+  - Session heartbeats: **10** (every ~60.00s: `19:53:40` through `20:02:40`).
+
+#### Captured `adb` Output (Before Unlocking)
+
+```text
+=== POWER ===
+  mWakefulness=Asleep
+mWakefulness=0
+
+=== SERVICES ===
+  * ServiceRecord{e5141fe u0 com.openidear.owlofi/com.swmansion.audioapi.system.CentralizedForegroundService c:com.openidear.owlofi}
+    intent={act=START_FOREGROUND cmp=com.openidear.owlofi/com.swmansion.audioapi.system.CentralizedForegroundService}
+    isForeground=true foregroundId=100 types=0x00000002 foregroundNoti=Notification(channel=audio_playback shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE|NO_DISMISS color=0x00000000 category=transport actions=1 vis=PUBLIC)
+    createTime=-10m59s479ms startingBgTimeout=--
+    lastActivity=-10m59s477ms restartTime=-10m59s477ms createdFromFg=true
+
+=== MEDIA SESSION ===
+  Media button session is com.openidear.owlofi/PlaybackNotification/2 (userId=0)
+  Sessions Stack - have 1 sessions:
+    PlaybackNotification com.openidear.owlofi/PlaybackNotification/2 (userId=0)
+      ownerPid=11293, ownerUid=10235, userId=0
+      package=com.openidear.owlofi
+      state=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=7115943, actions=0, custom actions=[], active item id=-1, error=null}
+      metadata: size=4, description=Rain on the Window, Chill, null
+  uid=10235 packages=com.openidear.owlofi
+
+=== REACT NATIVE JS LOGS ===
+12-27 19:52:40.227 I/ReactNativeJS(11293): [Owlofi] trackStart: rain-window-music-1 (Window Piano (Placeholder 1))
+12-27 19:53:28.232 I/ReactNativeJS(11293): [Owlofi] trackSwitch #1: rain-window-music-3 (Midnight Pluck (Placeholder 3))
+12-27 19:53:40.890 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=1 at=2026-12-27T12:53:40.881Z
+12-27 19:54:14.242 I/ReactNativeJS(11293): [Owlofi] trackSwitch #2: rain-window-music-1 (Window Piano (Placeholder 1))
+12-27 19:54:40.892 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=2 at=2026-12-27T12:54:40.885Z
+12-27 19:55:02.264 I/ReactNativeJS(11293): [Owlofi] trackSwitch #3: rain-window-music-3 (Midnight Pluck (Placeholder 3))
+12-27 19:55:40.894 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=3 at=2026-12-27T12:55:40.886Z
+12-27 19:55:48.265 I/ReactNativeJS(11293): [Owlofi] trackSwitch #4: rain-window-music-1 (Window Piano (Placeholder 1))
+12-27 19:56:36.283 I/ReactNativeJS(11293): [Owlofi] trackSwitch #5: rain-window-music-2 (Late Rhodes (Placeholder 2))
+12-27 19:56:40.908 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=5 at=2026-12-27T12:56:40.899Z
+12-27 19:57:28.294 I/ReactNativeJS(11293): [Owlofi] trackSwitch #6: rain-window-music-1 (Window Piano (Placeholder 1))
+12-27 19:57:40.955 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=6 at=2026-12-27T12:57:40.907Z
+12-27 19:58:16.302 I/ReactNativeJS(11293): [Owlofi] trackSwitch #7: rain-window-music-2 (Late Rhodes (Placeholder 2))
+12-27 19:58:40.930 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=7 at=2026-12-27T12:58:40.919Z
+12-27 19:59:08.321 I/ReactNativeJS(11293): [Owlofi] trackSwitch #8: rain-window-music-3 (Midnight Pluck (Placeholder 3))
+12-27 19:59:40.978 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=8 at=2026-12-27T12:59:40.927Z
+12-27 19:59:54.323 I/ReactNativeJS(11293): [Owlofi] trackSwitch #9: rain-window-music-1 (Window Piano (Placeholder 1))
+12-27 20:00:40.936 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=9 at=2026-12-27T13:00:40.928Z
+12-27 20:00:42.324 I/ReactNativeJS(11293): [Owlofi] trackSwitch #10: rain-window-music-3 (Midnight Pluck (Placeholder 3))
+12-27 20:01:28.343 I/ReactNativeJS(11293): [Owlofi] trackSwitch #11: rain-window-music-2 (Late Rhodes (Placeholder 2))
+12-27 20:01:40.944 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=11 at=2026-12-27T13:01:40.938Z
+12-27 20:02:20.352 I/ReactNativeJS(11293): [Owlofi] trackSwitch #12: rain-window-music-1 (Window Piano (Placeholder 1))
+12-27 20:02:40.954 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=12 at=2026-12-27T13:02:40.946Z
+12-27 20:03:08.364 I/ReactNativeJS(11293): [Owlofi] trackSwitch #13: rain-window-music-2 (Late Rhodes (Placeholder 2))
+```

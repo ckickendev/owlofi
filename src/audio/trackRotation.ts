@@ -5,6 +5,7 @@ import type {
   AudioNode,
   GainNode,
 } from 'react-native-audio-api';
+import type { AudioClock, AudioTimerHandle } from './audioClock';
 import { rampParamSmoothly, releaseSourceNode } from './layers';
 import { SLIDER_RAMP_SEC } from './levels';
 import type { AudioAssetSpec } from './types';
@@ -65,6 +66,7 @@ interface ScheduledCrossfade {
 
 export interface TrackRotatorOptions {
   context: AudioContext;
+  clock: AudioClock;
   destination: AudioNode;
   tracks: AudioAssetSpec[];
   initialUserGain: number;
@@ -78,6 +80,7 @@ export class TrackRotator {
   public readonly driftGain: GainNode;
 
   private readonly context: AudioContext;
+  private readonly clock: AudioClock;
   private readonly tracks: AudioAssetSpec[];
   private readonly onTrackChange: (spec: AudioAssetSpec) => void;
   private readonly rng: () => number;
@@ -90,12 +93,13 @@ export class TrackRotator {
   private paused = false;
   private disposed = false;
 
-  private preloadTimer: ReturnType<typeof setTimeout> | null = null;
-  private fallbackCompleteTimer: ReturnType<typeof setTimeout> | null = null;
+  private preloadHandle: AudioTimerHandle | null = null;
+  private fallbackCompleteHandle: AudioTimerHandle | null = null;
   private plannedFadeStartCtxTime = 0;
 
   constructor(options: TrackRotatorOptions) {
     this.context = options.context;
+    this.clock = options.clock;
     this.tracks = options.tracks;
     this.onTrackChange = options.onTrackChange;
     this.rng = options.rng ?? Math.random;
@@ -160,8 +164,6 @@ export class TrackRotator {
     this.paused = true;
     this.clearTimers();
 
-    // If a future crossfade was pre-scheduled on AudioContext clock and hasn't
-    // started yet, cancel it cleanly so pausing freezes on the current track.
     if (
       this.scheduled &&
       this.context.currentTime < this.scheduled.fadeStartCtxTime
@@ -214,7 +216,6 @@ export class TrackRotator {
       }
 
       if (!next) {
-        // Decode failed: keep current track looping seamlessly — never silence!
         this.planNextRotation(
           this.context.currentTime,
           this.activeSlot.spec.loopLengthSec
@@ -278,16 +279,14 @@ export class TrackRotator {
     );
     this.plannedFadeStartCtxTime = fromCtxTime + transitionOffsetSec;
 
-    // Preload and pre-schedule onto the AudioContext clock 20s before crossfade
-    // so track switches stay sample-accurate even if lock-screen Doze delays JS.
-    const preloadDelaySec = Math.max(
-      0,
-      this.plannedFadeStartCtxTime - PRELOAD_LEAD_SEC - this.context.currentTime
+    const preloadCtxTime = Math.max(
+      this.context.currentTime,
+      this.plannedFadeStartCtxTime - PRELOAD_LEAD_SEC
     );
 
-    this.preloadTimer = setTimeout(() => {
+    this.preloadHandle = this.clock.scheduleAt(preloadCtxTime, () => {
       void this.prepareAndPreschedule();
-    }, Math.round(preloadDelaySec * 1000));
+    });
   }
 
   private async prepareAndPreschedule(): Promise<void> {
@@ -301,7 +300,6 @@ export class TrackRotator {
     }
 
     if (!next) {
-      // Decode failed: keep current track looping and retry after another cycle
       this.planNextRotation(
         this.context.currentTime,
         this.activeSlot.spec.loopLengthSec
@@ -363,10 +361,8 @@ export class TrackRotator {
     }
 
     const finalize = () => {
-      if (this.fallbackCompleteTimer) {
-        clearTimeout(this.fallbackCompleteTimer);
-        this.fallbackCompleteTimer = null;
-      }
+      this.fallbackCompleteHandle?.cancel();
+      this.fallbackCompleteHandle = null;
       if (this.scheduled !== pending) {
         return;
       }
@@ -393,11 +389,10 @@ export class TrackRotator {
       return;
     }
 
-    const msUntilEnd = Math.max(
-      200,
-      Math.ceil((fadeEndCtxTime - this.context.currentTime + 0.25) * 1000)
+    this.fallbackCompleteHandle = this.clock.scheduleAt(
+      fadeEndCtxTime + 0.25,
+      finalize
     );
-    this.fallbackCompleteTimer = setTimeout(finalize, msUntilEnd);
   }
 
   private cancelPendingScheduledCrossfade(): void {
@@ -408,9 +403,6 @@ export class TrackRotator {
     this.scheduled = null;
     this.clearTimers();
 
-    // Since AudioBufferSourceNode.stop(fadeEnd) cannot be cancelled once
-    // scheduled, replace oldSlot with a fresh looping source from its existing
-    // decoded buffer at the current phase offset.
     const now = this.context.currentTime;
     const old = pending.oldSlot;
     const elapsed = Math.max(0, now - old.startedAtCtxTime);
@@ -494,7 +486,11 @@ export class TrackRotator {
         if (this.disposed) {
           return null;
         }
-        const item: PreloadedTrack = { trackIndex: nextIndex, spec: nextSpec, buffer };
+        const item: PreloadedTrack = {
+          trackIndex: nextIndex,
+          spec: nextSpec,
+          buffer,
+        };
         this.preloaded = item;
         return item;
       })
@@ -545,13 +541,9 @@ export class TrackRotator {
   }
 
   private clearTimers(): void {
-    if (this.preloadTimer) {
-      clearTimeout(this.preloadTimer);
-      this.preloadTimer = null;
-    }
-    if (this.fallbackCompleteTimer) {
-      clearTimeout(this.fallbackCompleteTimer);
-      this.fallbackCompleteTimer = null;
-    }
+    this.preloadHandle?.cancel();
+    this.preloadHandle = null;
+    this.fallbackCompleteHandle?.cancel();
+    this.fallbackCompleteHandle = null;
   }
 }

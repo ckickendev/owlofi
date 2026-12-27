@@ -5,6 +5,11 @@ import {
 } from 'react-native-audio-api';
 import { getSceneById } from '../scenes/scenes';
 import {
+  type AudioClock,
+  AudioContextClock,
+  type AudioTimerHandle,
+} from './audioClock';
+import {
   type BackgroundSessionController,
   type InterruptionEvent,
   NativeBackgroundSession,
@@ -48,6 +53,7 @@ export interface AudioEngineOptions {
   resolveScene?: (sceneId: SceneId) => SceneSpec;
   backgroundSession?: BackgroundSessionController;
   sessionLogger?: SessionLogger;
+  createClock?: (context: AudioContext) => AudioClock;
   now?: () => number;
   sleepTimerFadeSec?: number;
   fadeDurations?: {
@@ -63,6 +69,7 @@ export class AudioEngine {
   private readonly resolveScene: (sceneId: SceneId) => SceneSpec;
   private readonly background: BackgroundSessionController;
   private readonly logger: SessionLogger;
+  private readonly createClock: (context: AudioContext) => AudioClock;
   private readonly now: () => number;
   private readonly sleepTimerFadeSec: number;
   private readonly startFadeSec: number;
@@ -72,6 +79,7 @@ export class AudioEngine {
   private readonly rng?: () => number;
 
   private context: AudioContext | null = null;
+  private clock: AudioClock | null = null;
   private masterGain: GainNode | null = null;
   private timerGain: GainNode | null = null;
   private musicRotator: TrackRotator | null = null;
@@ -91,7 +99,7 @@ export class AudioEngine {
   private errorMessage: string | null = null;
 
   private operationId = 0;
-  private sleepTimeout: ReturnType<typeof setTimeout> | null = null;
+  private sleepTimerHandle: AudioTimerHandle | null = null;
   private wasPlayingBeforeInterruption = false;
   private userStoppedDuringInterruption = false;
   private listeners = new Set<EngineListener>();
@@ -100,6 +108,8 @@ export class AudioEngine {
     this.resolveScene = options.resolveScene ?? getSceneById;
     this.background = options.backgroundSession ?? new NativeBackgroundSession();
     this.logger = options.sessionLogger ?? new SessionLogger({ now: options.now });
+    this.createClock =
+      options.createClock ?? ((ctx) => new AudioContextClock(ctx));
     this.now = options.now ?? (() => Date.now());
     this.sleepTimerFadeSec = options.sleepTimerFadeSec ?? SLEEP_TIMER_FADE_SEC;
     this.startFadeSec = options.fadeDurations?.startSec ?? START_FADE_SEC;
@@ -187,6 +197,8 @@ export class AudioEngine {
     this.emit();
 
     if (switching) {
+      this.logger.stopHeartbeat();
+      this.cancelSleepTimerSchedule();
       await this.fadeMasterAndWait(0, this.switchOutSec);
       if (this.isStale(opId)) {
         return;
@@ -217,6 +229,9 @@ export class AudioEngine {
         return;
       }
 
+      const clock = this.createClock(context);
+      this.clock = clock;
+
       const nowCtx = context.currentTime;
       const timerGain = context.createGain();
       timerGain.gain.setValueAtTime(1.0, nowCtx);
@@ -242,6 +257,7 @@ export class AudioEngine {
       );
       const musicRotator = new TrackRotator({
         context,
+        clock,
         destination: masterGain,
         tracks: scene.music,
         initialUserGain: sliderToGain('music', this.levels.music),
@@ -253,6 +269,11 @@ export class AudioEngine {
           }
           if (this.currentTrackId !== null && this.currentTrackId !== spec.id) {
             this.trackSwitchCount += 1;
+            console.info(
+              `[Owlofi] trackSwitch #${this.trackSwitchCount}: ${spec.id} (${spec.name})`
+            );
+          } else {
+            console.info(`[Owlofi] trackStart: ${spec.id} (${spec.name})`);
           }
           this.currentTrackId = spec.id;
           this.currentTrackName = spec.name;
@@ -289,7 +310,12 @@ export class AudioEngine {
         this.sleepTimerEndAtMs = null;
       }
 
-      await this.logger.startSession(sceneId, mode, () => this.trackSwitchCount);
+      await this.logger.startSession(
+        sceneId,
+        mode,
+        () => this.trackSwitchCount,
+        clock
+      );
       await this.syncNotification('playing');
       this.emit();
     } catch (error) {
@@ -322,12 +348,16 @@ export class AudioEngine {
       return;
     }
     const opId = this.operationId;
+    this.userStoppedDuringInterruption = true;
+    this.wasPlayingBeforeInterruption = false;
+    this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
     this.musicRotator?.pause();
     await this.fadeMasterAndWait(0, this.stopFadeSec);
     if (this.isStale(opId) || !this.context) {
       return;
     }
+    this.clock?.cancelAll();
     if (this.context.state === 'running') {
       await this.context.suspend();
     }
@@ -341,7 +371,8 @@ export class AudioEngine {
     if (
       (this.state !== 'paused' && this.state !== 'interrupted') ||
       !this.context ||
-      !this.masterGain
+      !this.masterGain ||
+      !this.clock
     ) {
       return;
     }
@@ -359,7 +390,7 @@ export class AudioEngine {
     if (this.context.state === 'suspended') {
       await this.context.resume();
     }
-    if (this.isStale(opId) || !this.context || !this.masterGain) {
+    if (this.isStale(opId) || !this.context || !this.masterGain || !this.clock) {
       return;
     }
 
@@ -372,6 +403,7 @@ export class AudioEngine {
     this.musicRotator?.resume();
     this.state = 'playing';
     this.scheduleSleepTimer();
+    this.logger.startHeartbeat(this.clock);
     await this.syncNotification('playing');
     this.emit();
   }
@@ -462,8 +494,10 @@ export class AudioEngine {
       }
       this.wasPlayingBeforeInterruption = true;
       this.userStoppedDuringInterruption = false;
+      this.logger.stopHeartbeat();
       this.cancelSleepTimerSchedule();
       this.musicRotator?.pause();
+      this.clock?.cancelAll();
       if (this.context && this.context.state === 'running') {
         await this.context.suspend().catch(() => {});
       }
@@ -474,7 +508,6 @@ export class AudioEngine {
       return;
     }
 
-    // event.type === 'ended'
     if (this.state !== 'interrupted') {
       return;
     }
@@ -498,9 +531,10 @@ export class AudioEngine {
       return;
     }
 
-    // Pause immediately without fading out so audio never leaks to speaker
+    this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
     this.musicRotator?.pause();
+    this.clock?.cancelAll();
     if (this.context && this.masterGain) {
       const nowCtx = this.context.currentTime;
       this.masterGain.gain.cancelScheduledValues(nowCtx);
@@ -517,7 +551,13 @@ export class AudioEngine {
 
   private scheduleSleepTimer(): void {
     this.cancelSleepTimerSchedule();
-    if (this.sleepTimerEndAtMs === null || !this.context || !this.timerGain) {
+    if (
+      this.sleepTimerEndAtMs === null ||
+      !this.context ||
+      !this.timerGain ||
+      !this.clock ||
+      !this.clock.isRunning
+    ) {
       return;
     }
 
@@ -542,9 +582,8 @@ export class AudioEngine {
     }
     gainParam.linearRampToValueAtTime(0.0, sched.stopTime);
 
-    const delayMs = Math.max(0, Math.ceil(sched.remainingSec * 1000));
     const opId = this.operationId;
-    this.sleepTimeout = setTimeout(() => {
+    this.sleepTimerHandle = this.clock.scheduleAt(sched.stopTime, () => {
       if (this.isStale(opId) || this.sleepTimerEndAtMs === null) {
         return;
       }
@@ -553,14 +592,12 @@ export class AudioEngine {
       } else {
         this.scheduleSleepTimer();
       }
-    }, delayMs);
+    });
   }
 
   private cancelSleepTimerSchedule(): void {
-    if (this.sleepTimeout) {
-      clearTimeout(this.sleepTimeout);
-      this.sleepTimeout = null;
-    }
+    this.sleepTimerHandle?.cancel();
+    this.sleepTimerHandle = null;
     if (this.context && this.timerGain) {
       const nowCtx = this.context.currentTime;
       this.timerGain.gain.cancelScheduledValues(nowCtx);
@@ -574,9 +611,16 @@ export class AudioEngine {
   ): Promise<void> {
     const opId = ++this.operationId;
     const wasPlaying = this.state === 'playing';
+    this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
 
-    if (!skipFade && wasPlaying && this.context && this.masterGain) {
+    if (
+      !skipFade &&
+      wasPlaying &&
+      this.context &&
+      this.context.state === 'running' &&
+      this.masterGain
+    ) {
       await this.fadeMasterAndWait(0, this.stopFadeSec);
       if (this.isStale(opId)) {
         return;
@@ -619,7 +663,12 @@ export class AudioEngine {
     target: number,
     durationSec: number
   ): Promise<void> {
-    if (!this.context || !this.masterGain) {
+    if (
+      !this.context ||
+      !this.masterGain ||
+      !this.clock ||
+      this.context.state !== 'running'
+    ) {
       return;
     }
     rampParamSmoothly(
@@ -629,13 +678,12 @@ export class AudioEngine {
       durationSec
     );
     if (durationSec > 0) {
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, Math.ceil(durationSec * 1000));
-      });
+      await this.clock.waitFor(durationSec);
     }
   }
 
   private async teardownGraph(): Promise<void> {
+    this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
     this.musicRotator?.dispose();
     this.musicRotator = null;
@@ -643,6 +691,8 @@ export class AudioEngine {
     this.padLayer = null;
     this.ambienceLayer?.dispose();
     this.ambienceLayer = null;
+    this.clock?.dispose();
+    this.clock = null;
 
     if (this.masterGain) {
       try {

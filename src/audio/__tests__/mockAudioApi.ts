@@ -28,6 +28,19 @@ export interface MockBufferSourceNode {
   stop: jest.Mock;
   startedAt: number | null;
   stoppedAt: number | null;
+  ended: boolean;
+}
+
+export interface MockConstantSourceNode {
+  offset: MockAudioParam;
+  onended: (() => void) | null;
+  connect: jest.Mock;
+  disconnect: jest.Mock;
+  start: jest.Mock;
+  stop: jest.Mock;
+  startedAt: number | null;
+  stoppedAt: number | null;
+  ended: boolean;
 }
 
 export interface MockAudioBuffer {
@@ -44,13 +57,19 @@ export interface MockAudioContextInstance {
   sampleRate: number;
   destination: { id: string };
   sources: MockBufferSourceNode[];
+  constantSources: MockConstantSourceNode[];
   gains: MockGainNode[];
   resume: jest.Mock;
   suspend: jest.Mock;
   close: jest.Mock;
   createGain: jest.Mock;
   createBufferSource: jest.Mock;
+  createConstantSource: jest.Mock;
   decodeAudioData: jest.Mock;
+  advanceAudioTime: (
+    deltaSec: number,
+    onTick?: (newCtxTime: number, deltaAdvanced: number) => void
+  ) => Promise<void>;
 }
 
 export function createMockAudioParam(initial = 1): MockAudioParam {
@@ -76,10 +95,17 @@ export function createMockAudioParam(initial = 1): MockAudioParam {
   return param;
 }
 
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 20; i++) {
+    await Promise.resolve();
+  }
+}
+
 export function createMockAudioContext(
   decodeImpl?: (asset: number) => Promise<MockAudioBuffer>
 ): MockAudioContextInstance {
   const sources: MockBufferSourceNode[] = [];
+  const constantSources: MockConstantSourceNode[] = [];
   const gains: MockGainNode[] = [];
 
   const ctx: MockAudioContextInstance = {
@@ -88,6 +114,7 @@ export function createMockAudioContext(
     sampleRate: 48000,
     destination: { id: 'destination' },
     sources,
+    constantSources,
     gains,
     resume: jest.fn(async () => {
       ctx.state = 'running';
@@ -119,6 +146,7 @@ export function createMockAudioContext(
         disconnect: jest.fn(),
         startedAt: null,
         stoppedAt: null,
+        ended: false,
         start: jest.fn((when = 0) => {
           node.startedAt = when;
         }),
@@ -127,6 +155,25 @@ export function createMockAudioContext(
         }),
       };
       sources.push(node);
+      return node;
+    }),
+    createConstantSource: jest.fn(() => {
+      const node: MockConstantSourceNode = {
+        offset: createMockAudioParam(1),
+        onended: null,
+        connect: jest.fn(),
+        disconnect: jest.fn(),
+        startedAt: null,
+        stoppedAt: null,
+        ended: false,
+        start: jest.fn((when = 0) => {
+          node.startedAt = when;
+        }),
+        stop: jest.fn((when = 0) => {
+          node.stoppedAt = when;
+        }),
+      };
+      constantSources.push(node);
       return node;
     }),
     decodeAudioData: jest.fn(async (asset: number) => {
@@ -141,12 +188,65 @@ export function createMockAudioContext(
         length: 50 * 48000,
       };
     }),
+    advanceAudioTime: async (
+      deltaSec: number,
+      onTick?: (newCtxTime: number, deltaAdvanced: number) => void
+    ) => {
+      const targetTime = ctx.currentTime + deltaSec;
+
+      while (ctx.state === 'running' && ctx.currentTime < targetTime) {
+        type DueNode = {
+          stoppedAt: number;
+          fire: () => void;
+        };
+
+        let nextDue: DueNode | null = null;
+
+        for (const node of [...sources, ...constantSources]) {
+          if (
+            node.ended ||
+            node.startedAt === null ||
+            node.stoppedAt === null
+          ) {
+            continue;
+          }
+          if (node.stoppedAt <= targetTime) {
+            if (!nextDue || node.stoppedAt < nextDue.stoppedAt) {
+              const captured = node;
+              const dueTime = node.stoppedAt;
+              nextDue = {
+                stoppedAt: dueTime,
+                fire: () => {
+                  captured.ended = true;
+                  captured.onended?.();
+                },
+              };
+            }
+          }
+        }
+
+        if (!nextDue) {
+          const step = targetTime - ctx.currentTime;
+          ctx.currentTime = targetTime;
+          onTick?.(ctx.currentTime, step);
+          await flushMicrotasks();
+          break;
+        }
+
+        const nextTime = Math.max(ctx.currentTime, nextDue.stoppedAt);
+        const step = nextTime - ctx.currentTime;
+        ctx.currentTime = nextTime;
+        onTick?.(ctx.currentTime, step);
+        nextDue.fire();
+        await flushMicrotasks();
+      }
+    },
   };
 
   return ctx;
 }
 
-export function createTestScene(): SceneSpec {
+export function createTestScene(sceneId: 'rain-window' | 'campfire' = 'rain-window'): SceneSpec {
   const mk = (
     id: string,
     role: 'music' | 'pad' | 'ambience',
@@ -155,10 +255,10 @@ export function createTestScene(): SceneSpec {
     loopLengthSec = 48
   ): AudioAssetSpec => ({
     id,
-    sceneId: 'rain-window',
+    sceneId,
     role,
     name,
-    file: `rain-window/${id}.m4a`,
+    file: `${sceneId}/${id}.m4a`,
     loopLengthSec,
     loopStartSec: 1,
     loopEndSec: 1 + loopLengthSec,
@@ -168,14 +268,14 @@ export function createTestScene(): SceneSpec {
   });
 
   return {
-    id: 'rain-window',
-    name: 'Rain on the Window',
+    id: sceneId,
+    name: sceneId === 'campfire' ? 'Campfire' : 'Rain on the Window',
     music: [
-      mk('m1', 'music', 'Track 1', 101, 48),
-      mk('m2', 'music', 'Track 2', 102, 52),
-      mk('m3', 'music', 'Track 3', 103, 46),
+      mk(`${sceneId}-m1`, 'music', 'Track 1', 101, 48),
+      mk(`${sceneId}-m2`, 'music', 'Track 2', 102, 52),
+      mk(`${sceneId}-m3`, 'music', 'Track 3', 103, 46),
     ],
-    pad: mk('pad', 'pad', 'Pad', 201, 40),
-    ambience: mk('amb', 'ambience', 'Rain', 301, 60),
+    pad: mk(`${sceneId}-pad`, 'pad', 'Pad', 201, 40),
+    ambience: mk(`${sceneId}-amb`, 'ambience', 'Rain', 301, 60),
   };
 }
