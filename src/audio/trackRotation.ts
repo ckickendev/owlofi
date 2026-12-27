@@ -38,8 +38,7 @@ export function pickNextTrackIndex(
     return 0;
   }
   const offset = Math.floor(rng() * (trackCount - 1)) % (trackCount - 1);
-  const candidate = offset >= currentIndex ? offset + 1 : offset;
-  return candidate;
+  return offset >= currentIndex ? offset + 1 : offset;
 }
 
 interface ActiveSlot {
@@ -48,12 +47,20 @@ interface ActiveSlot {
   source: AudioBufferSourceNode;
   fadeGain: GainNode;
   buffer: AudioBuffer;
+  startedAtCtxTime: number;
 }
 
 interface PreloadedTrack {
   trackIndex: number;
   spec: AudioAssetSpec;
   buffer: AudioBuffer;
+}
+
+interface ScheduledCrossfade {
+  oldSlot: ActiveSlot;
+  newSlot: ActiveSlot;
+  fadeStartCtxTime: number;
+  fadeEndCtxTime: number;
 }
 
 export interface TrackRotatorOptions {
@@ -76,7 +83,7 @@ export class TrackRotator {
   private readonly rng: () => number;
 
   private activeSlot: ActiveSlot | null = null;
-  private fadingOutSlot: ActiveSlot | null = null;
+  private scheduled: ScheduledCrossfade | null = null;
   private preloaded: PreloadedTrack | null = null;
   private preloadInFlight: Promise<PreloadedTrack | null> | null = null;
   private transitionInFlight = false;
@@ -84,10 +91,8 @@ export class TrackRotator {
   private disposed = false;
 
   private preloadTimer: ReturnType<typeof setTimeout> | null = null;
-  private crossfadeTimer: ReturnType<typeof setTimeout> | null = null;
-  private cleanupTimer: ReturnType<typeof setTimeout> | null = null;
-  private remainingToTransitionMs = 0;
-  private cycleStartedWallMs = 0;
+  private fallbackCompleteTimer: ReturnType<typeof setTimeout> | null = null;
+  private plannedFadeStartCtxTime = 0;
 
   constructor(options: TrackRotatorOptions) {
     this.context = options.context;
@@ -111,17 +116,16 @@ export class TrackRotator {
       throw new Error('Cannot start TrackRotator with zero tracks.');
     }
 
-    const firstIndex = 0;
-    const spec = this.tracks[firstIndex];
+    const spec = this.tracks[0];
     const buffer = await this.context.decodeAudioData(spec.assetModule);
     if (this.disposed) {
       return spec;
     }
 
     const when = startTime ?? this.context.currentTime;
-    this.activeSlot = this.createAndStartSlot(firstIndex, spec, buffer, when, 1);
+    this.activeSlot = this.createAndStartSlot(0, spec, buffer, when, 1);
     this.onTrackChange(spec);
-    this.scheduleNextCycle(spec.loopLengthSec);
+    this.planNextRotation(when, spec.loopLengthSec);
     return spec;
   }
 
@@ -154,12 +158,16 @@ export class TrackRotator {
       return;
     }
     this.paused = true;
-    const elapsedMs = Date.now() - this.cycleStartedWallMs;
-    this.remainingToTransitionMs = Math.max(
-      1000,
-      this.remainingToTransitionMs - elapsedMs
-    );
-    this.clearCycleTimers();
+    this.clearTimers();
+
+    // If a future crossfade was pre-scheduled on AudioContext clock and hasn't
+    // started yet, cancel it cleanly so pausing freezes on the current track.
+    if (
+      this.scheduled &&
+      this.context.currentTime < this.scheduled.fadeStartCtxTime
+    ) {
+      this.cancelPendingScheduledCrossfade();
+    }
   }
 
   public resume(): void {
@@ -167,9 +175,14 @@ export class TrackRotator {
       return;
     }
     this.paused = false;
-    if (this.activeSlot && this.tracks.length > 1) {
-      this.scheduleTimersForRemaining(this.remainingToTransitionMs);
+    if (!this.activeSlot || this.tracks.length <= 1) {
+      return;
     }
+    const remainingSec = Math.max(
+      CROSSFADE_SEC + 1,
+      this.plannedFadeStartCtxTime - this.context.currentTime
+    );
+    this.planNextRotation(this.context.currentTime, remainingSec + CROSSFADE_SEC);
   }
 
   public async triggerNextTrack(): Promise<boolean> {
@@ -184,9 +197,17 @@ export class TrackRotator {
     }
 
     this.transitionInFlight = true;
-    this.clearCycleTimers();
+    this.clearTimers();
 
     try {
+      if (this.scheduled) {
+        if (this.context.currentTime < this.scheduled.fadeStartCtxTime) {
+          this.cancelPendingScheduledCrossfade();
+        } else {
+          return false;
+        }
+      }
+
       const next = await this.ensurePreloaded();
       if (this.disposed || this.paused || !this.activeSlot) {
         return false;
@@ -194,12 +215,15 @@ export class TrackRotator {
 
       if (!next) {
         // Decode failed: keep current track looping seamlessly — never silence!
-        this.scheduleNextCycle(this.activeSlot.spec.loopLengthSec);
+        this.planNextRotation(
+          this.context.currentTime,
+          this.activeSlot.spec.loopLengthSec
+        );
         return false;
       }
 
       this.preloaded = null;
-      this.performCrossfade(next);
+      this.scheduleCrossfadeAt(next, this.context.currentTime, true);
       return true;
     } finally {
       this.transitionInFlight = false;
@@ -213,7 +237,7 @@ export class TrackRotator {
   public getActiveSlotBuffersCount(): number {
     let count = 0;
     if (this.activeSlot) count++;
-    if (this.fadingOutSlot) count++;
+    if (this.scheduled) count++;
     if (this.preloaded) count++;
     return count;
   }
@@ -223,15 +247,14 @@ export class TrackRotator {
       return;
     }
     this.disposed = true;
-    this.clearCycleTimers();
-    if (this.cleanupTimer) {
-      clearTimeout(this.cleanupTimer);
-      this.cleanupTimer = null;
+    this.clearTimers();
+    if (this.scheduled) {
+      this.disposeSlot(this.scheduled.oldSlot);
+      this.disposeSlot(this.scheduled.newSlot);
+      this.scheduled = null;
     }
     this.disposeSlot(this.activeSlot);
     this.activeSlot = null;
-    this.disposeSlot(this.fadingOutSlot);
-    this.fadingOutSlot = null;
     this.preloaded = null;
     this.preloadInFlight = null;
 
@@ -243,15 +266,190 @@ export class TrackRotator {
     }
   }
 
+  private planNextRotation(fromCtxTime: number, trackDurationSec: number): void {
+    if (this.disposed || this.paused || this.tracks.length <= 1) {
+      return;
+    }
+    this.clearTimers();
+
+    const transitionOffsetSec = Math.max(
+      CROSSFADE_SEC + 1,
+      trackDurationSec - CROSSFADE_SEC
+    );
+    this.plannedFadeStartCtxTime = fromCtxTime + transitionOffsetSec;
+
+    // Preload and pre-schedule onto the AudioContext clock 20s before crossfade
+    // so track switches stay sample-accurate even if lock-screen Doze delays JS.
+    const preloadDelaySec = Math.max(
+      0,
+      this.plannedFadeStartCtxTime - PRELOAD_LEAD_SEC - this.context.currentTime
+    );
+
+    this.preloadTimer = setTimeout(() => {
+      void this.prepareAndPreschedule();
+    }, Math.round(preloadDelaySec * 1000));
+  }
+
+  private async prepareAndPreschedule(): Promise<void> {
+    if (this.disposed || this.paused || !this.activeSlot || this.scheduled) {
+      return;
+    }
+
+    const next = await this.ensurePreloaded();
+    if (this.disposed || this.paused || !this.activeSlot || this.scheduled) {
+      return;
+    }
+
+    if (!next) {
+      // Decode failed: keep current track looping and retry after another cycle
+      this.planNextRotation(
+        this.context.currentTime,
+        this.activeSlot.spec.loopLengthSec
+      );
+      return;
+    }
+
+    this.preloaded = null;
+    const fadeStart = Math.max(
+      this.context.currentTime + 0.05,
+      this.plannedFadeStartCtxTime
+    );
+    this.scheduleCrossfadeAt(next, fadeStart, false);
+  }
+
+  private scheduleCrossfadeAt(
+    next: PreloadedTrack,
+    fadeStartCtxTime: number,
+    notifyImmediately: boolean
+  ): void {
+    const oldSlot = this.activeSlot;
+    if (!oldSlot) {
+      return;
+    }
+
+    const fadeEndCtxTime = fadeStartCtxTime + CROSSFADE_SEC;
+    const newSlot = this.createAndStartSlot(
+      next.trackIndex,
+      next.spec,
+      next.buffer,
+      fadeStartCtxTime,
+      0
+    );
+
+    this.applyCrossfadeCurve(
+      oldSlot.fadeGain,
+      'out',
+      fadeStartCtxTime,
+      CROSSFADE_SEC
+    );
+    this.applyCrossfadeCurve(
+      newSlot.fadeGain,
+      'in',
+      fadeStartCtxTime,
+      CROSSFADE_SEC
+    );
+
+    const pending: ScheduledCrossfade = {
+      oldSlot,
+      newSlot,
+      fadeStartCtxTime,
+      fadeEndCtxTime,
+    };
+    this.scheduled = pending;
+
+    if (notifyImmediately) {
+      this.activeSlot = newSlot;
+      this.onTrackChange(next.spec);
+    }
+
+    const finalize = () => {
+      if (this.fallbackCompleteTimer) {
+        clearTimeout(this.fallbackCompleteTimer);
+        this.fallbackCompleteTimer = null;
+      }
+      if (this.scheduled !== pending) {
+        return;
+      }
+      this.scheduled = null;
+      this.disposeSlot(oldSlot);
+
+      if (this.activeSlot !== newSlot) {
+        this.activeSlot = newSlot;
+        this.onTrackChange(newSlot.spec);
+      }
+      if (!this.disposed && !this.paused) {
+        this.planNextRotation(
+          Math.max(fadeStartCtxTime, this.context.currentTime),
+          newSlot.spec.loopLengthSec
+        );
+      }
+    };
+
+    oldSlot.source.onended = finalize;
+    try {
+      oldSlot.source.stop(fadeEndCtxTime);
+    } catch {
+      finalize();
+      return;
+    }
+
+    const msUntilEnd = Math.max(
+      200,
+      Math.ceil((fadeEndCtxTime - this.context.currentTime + 0.25) * 1000)
+    );
+    this.fallbackCompleteTimer = setTimeout(finalize, msUntilEnd);
+  }
+
+  private cancelPendingScheduledCrossfade(): void {
+    const pending = this.scheduled;
+    if (!pending) {
+      return;
+    }
+    this.scheduled = null;
+    this.clearTimers();
+
+    // Since AudioBufferSourceNode.stop(fadeEnd) cannot be cancelled once
+    // scheduled, replace oldSlot with a fresh looping source from its existing
+    // decoded buffer at the current phase offset.
+    const now = this.context.currentTime;
+    const old = pending.oldSlot;
+    const elapsed = Math.max(0, now - old.startedAtCtxTime);
+    const phaseOffset =
+      old.spec.loopStartSec + (elapsed % Math.max(0.1, old.spec.loopLengthSec));
+
+    this.disposeSlot(old);
+    const replacement = this.createAndStartSlot(
+      old.trackIndex,
+      old.spec,
+      old.buffer,
+      now,
+      1,
+      phaseOffset
+    );
+
+    const cached: PreloadedTrack = {
+      trackIndex: pending.newSlot.trackIndex,
+      spec: pending.newSlot.spec,
+      buffer: pending.newSlot.buffer,
+    };
+    this.disposeSlot(pending.newSlot);
+    this.preloaded = cached;
+    this.activeSlot = replacement;
+  }
+
   private createAndStartSlot(
     trackIndex: number,
     spec: AudioAssetSpec,
     buffer: AudioBuffer,
     when: number,
-    initialFadeGain: number
+    initialFadeGain: number,
+    offsetSec: number = spec.loopStartSec
   ): ActiveSlot {
     const fadeGain = this.context.createGain();
-    fadeGain.gain.setValueAtTime(initialFadeGain, when);
+    fadeGain.gain.setValueAtTime(
+      initialFadeGain,
+      Math.min(when, this.context.currentTime)
+    );
     fadeGain.connect(this.userGain);
 
     const source = this.context.createBufferSource();
@@ -260,32 +458,16 @@ export class TrackRotator {
     source.loopStart = spec.loopStartSec;
     source.loopEnd = Math.min(spec.loopEndSec, buffer.duration);
     source.connect(fadeGain);
-    source.start(when, spec.loopStartSec);
+    source.start(when, offsetSec);
 
-    return { trackIndex, spec, source, fadeGain, buffer };
-  }
-
-  private scheduleNextCycle(loopLengthSec: number): void {
-    if (this.disposed || this.paused || this.tracks.length <= 1) {
-      return;
-    }
-    const transitionDelaySec = Math.max(CROSSFADE_SEC + 1, loopLengthSec - CROSSFADE_SEC);
-    this.scheduleTimersForRemaining(transitionDelaySec * 1000);
-  }
-
-  private scheduleTimersForRemaining(remainingMs: number): void {
-    this.clearCycleTimers();
-    this.remainingToTransitionMs = remainingMs;
-    this.cycleStartedWallMs = Date.now();
-
-    const preloadDelayMs = Math.max(0, remainingMs - PRELOAD_LEAD_SEC * 1000);
-    this.preloadTimer = setTimeout(() => {
-      void this.ensurePreloaded();
-    }, preloadDelayMs);
-
-    this.crossfadeTimer = setTimeout(() => {
-      void this.triggerNextTrack();
-    }, remainingMs);
+    return {
+      trackIndex,
+      spec,
+      source,
+      fadeGain,
+      buffer,
+      startedAtCtxTime: when,
+    };
   }
 
   private async ensurePreloaded(): Promise<PreloadedTrack | null> {
@@ -327,61 +509,6 @@ export class TrackRotator {
     return job;
   }
 
-  private performCrossfade(next: PreloadedTrack): void {
-    const oldSlot = this.activeSlot;
-    if (!oldSlot) {
-      return;
-    }
-
-    // Release any previous fading-out slot immediately to cap memory
-    if (this.fadingOutSlot) {
-      this.disposeSlot(this.fadingOutSlot);
-      this.fadingOutSlot = null;
-    }
-
-    const now = this.context.currentTime;
-    const fadeEnd = now + CROSSFADE_SEC;
-    const newSlot = this.createAndStartSlot(
-      next.trackIndex,
-      next.spec,
-      next.buffer,
-      now,
-      0
-    );
-
-    this.applyCrossfadeCurve(oldSlot.fadeGain, 'out', now, CROSSFADE_SEC);
-    this.applyCrossfadeCurve(newSlot.fadeGain, 'in', now, CROSSFADE_SEC);
-
-    this.fadingOutSlot = oldSlot;
-    this.activeSlot = newSlot;
-
-    const finalizeOld = () => {
-      if (this.cleanupTimer) {
-        clearTimeout(this.cleanupTimer);
-        this.cleanupTimer = null;
-      }
-      if (this.fadingOutSlot === oldSlot) {
-        this.disposeSlot(oldSlot);
-        this.fadingOutSlot = null;
-      }
-    };
-
-    oldSlot.source.onended = finalizeOld;
-    try {
-      oldSlot.source.stop(fadeEnd);
-    } catch {
-      finalizeOld();
-    }
-
-    this.cleanupTimer = setTimeout(
-      finalizeOld,
-      Math.ceil((CROSSFADE_SEC + 0.2) * 1000)
-    );
-
-    this.onTrackChange(next.spec);
-    this.scheduleNextCycle(next.spec.loopLengthSec);
-  }
-
   private applyCrossfadeCurve(
     gainNode: GainNode,
     direction: 'in' | 'out',
@@ -390,6 +517,7 @@ export class TrackRotator {
   ): void {
     const param = gainNode.gain;
     param.cancelScheduledValues(startTime);
+    param.setValueAtTime(direction === 'in' ? 0 : 1, startTime);
     if (typeof param.setValueCurveAtTime === 'function') {
       param.setValueCurveAtTime(
         direction === 'in' ? FADE_IN_CURVE : FADE_OUT_CURVE,
@@ -397,7 +525,6 @@ export class TrackRotator {
         durationSec
       );
     } else {
-      param.setValueAtTime(direction === 'in' ? 0 : 1, startTime);
       param.linearRampToValueAtTime(
         direction === 'in' ? 1 : 0,
         startTime + durationSec
@@ -417,14 +544,14 @@ export class TrackRotator {
     }
   }
 
-  private clearCycleTimers(): void {
+  private clearTimers(): void {
     if (this.preloadTimer) {
       clearTimeout(this.preloadTimer);
       this.preloadTimer = null;
     }
-    if (this.crossfadeTimer) {
-      clearTimeout(this.crossfadeTimer);
-      this.crossfadeTimer = null;
+    if (this.fallbackCompleteTimer) {
+      clearTimeout(this.fallbackCompleteTimer);
+      this.fallbackCompleteTimer = null;
     }
   }
 }

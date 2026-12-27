@@ -1,4 +1,6 @@
 import { AudioEngine } from '../AudioEngine';
+import type { BackgroundSessionController } from '../backgroundSession';
+import { SessionLogger } from '../sessionLog';
 import {
   type MockAudioContextInstance,
   createMockAudioContext as mockCreateAudioContext,
@@ -22,9 +24,48 @@ jest.mock('react-native-audio-api', () => ({
     mockContexts.push(ctx);
     return ctx;
   }),
+  AudioManager: {
+    setSystemOptions: jest.fn(),
+    observeAudioInterruptions: jest.fn(),
+    addSystemEventListener: jest.fn(() => ({ remove: jest.fn() })),
+    setAudioSessionActivity: jest.fn(async () => undefined),
+    checkNotificationPermissions: jest.fn(async () => 'Granted'),
+    requestNotificationPermissions: jest.fn(async () => 'Granted'),
+  },
+  PlaybackNotificationManager: {
+    show: jest.fn(async () => undefined),
+    hide: jest.fn(async () => undefined),
+    enableControl: jest.fn(async () => undefined),
+    addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
 }));
 
-describe('AudioEngine (Sprint 1)', () => {
+function createNoopBackground(): BackgroundSessionController {
+  return {
+    attach: jest.fn(),
+    detach: jest.fn(),
+    activateSession: jest.fn(async () => undefined),
+    deactivateSession: jest.fn(async () => undefined),
+    showNotification: jest.fn(async () => undefined),
+    hideNotification: jest.fn(async () => undefined),
+    checkNotificationPermission: jest.fn(async () => 'Granted'),
+    requestNotificationPermission: jest.fn(async () => 'Granted'),
+  };
+}
+
+function createNoopLogger(): SessionLogger {
+  const map = new Map<string, string>();
+  return new SessionLogger({
+    storage: {
+      getItem: async (k) => map.get(k) ?? null,
+      setItem: async (k, v) => {
+        map.set(k, v);
+      },
+    },
+  });
+}
+
+describe('AudioEngine (core playback)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockContexts = [];
@@ -35,6 +76,8 @@ describe('AudioEngine (Sprint 1)', () => {
     const scene = createTestScene();
     const engine = new AudioEngine({
       resolveScene: () => scene,
+      backgroundSession: createNoopBackground(),
+      sessionLogger: createNoopLogger(),
       fadeDurations: { startSec: 0, stopSec: 0 },
     });
 
@@ -43,11 +86,9 @@ describe('AudioEngine (Sprint 1)', () => {
     await Promise.all([first, second]);
 
     expect(mockContexts).toHaveLength(1);
-    // Exactly 3 sources: music-1, pad, ambience
     expect(mockContexts[0].sources).toHaveLength(3);
     expect(engine.getSnapshot().state).toBe('playing');
 
-    // Calling start again for the same active scene is also a no-op
     await engine.start('rain-window', 'chill');
     expect(mockContexts).toHaveLength(1);
     expect(mockContexts[0].sources).toHaveLength(3);
@@ -75,16 +116,17 @@ describe('AudioEngine (Sprint 1)', () => {
 
     const engine = new AudioEngine({
       resolveScene: () => scene,
+      backgroundSession: createNoopBackground(),
+      sessionLogger: createNoopLogger(),
       fadeDurations: { startSec: 0, stopSec: 0 },
     });
 
     const startPromise = engine.start('rain-window', 'chill');
     expect(engine.getSnapshot().state).toBe('starting');
 
-    // Allow start() to create AudioContext and reach decodeAudioData
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 6; i++) {
+      await Promise.resolve();
+    }
     expect(mockContexts).toHaveLength(1);
 
     const stopPromise = engine.stop();
@@ -100,6 +142,8 @@ describe('AudioEngine (Sprint 1)', () => {
     const scene = createTestScene();
     const engine = new AudioEngine({
       resolveScene: () => scene,
+      backgroundSession: createNoopBackground(),
+      sessionLogger: createNoopLogger(),
       fadeDurations: { startSec: 0, stopSec: 0 },
     });
 
@@ -114,6 +158,8 @@ describe('AudioEngine (Sprint 1)', () => {
     const scene = createTestScene();
     const engine = new AudioEngine({
       resolveScene: () => scene,
+      backgroundSession: createNoopBackground(),
+      sessionLogger: createNoopLogger(),
       fadeDurations: { startSec: 0, stopSec: 0 },
       rng: () => 0,
     });

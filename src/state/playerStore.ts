@@ -1,3 +1,4 @@
+import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { audioEngine } from '../audio/AudioEngine';
 import { DEFAULT_LAYER_LEVELS, clampSlider } from '../audio/levels';
@@ -6,9 +7,13 @@ import type {
   EngineState,
   LayerLevels,
   LayerName,
+  NightSessionLog,
   PlaybackMode,
   SceneId,
+  SleepTimerHours,
 } from '../audio/types';
+
+const NOTIF_ASKED_KEY = 'owlofi.notif_permission_asked.v1';
 
 interface PlayerStoreState {
   state: EngineState;
@@ -18,13 +23,22 @@ interface PlayerStoreState {
   currentTrackName: string | null;
   trackSwitchCount: number;
   levelsByScene: Record<SceneId, LayerLevels>;
+  sleepTimerHours: SleepTimerHours;
+  sleepTimerEndAtMs: number | null;
+  sessionLogs: NightSessionLog[];
+  notificationPromptVisible: boolean;
+  hasAskedNotificationPermission: boolean;
   errorMessage: string | null;
+  initialize: () => Promise<void>;
   start: (sceneId?: SceneId, mode?: PlaybackMode) => Promise<void>;
+  confirmNotificationPermissionAndStart: () => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
   stop: () => Promise<void>;
   nextTrack: () => Promise<void>;
   setLevel: (layer: LayerName, value: number) => void;
+  setSleepTimer: (hours: SleepTimerHours) => void;
+  refreshSessionLogs: () => Promise<void>;
   applyEngineSnapshot: (snapshot: EngineSnapshot) => void;
 }
 
@@ -45,7 +59,23 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   currentTrackName: null,
   trackSwitchCount: 0,
   levelsByScene: createInitialLevelsByScene(),
+  sleepTimerHours: 0,
+  sleepTimerEndAtMs: null,
+  sessionLogs: [],
+  notificationPromptVisible: false,
+  hasAskedNotificationPermission: false,
   errorMessage: null,
+
+  initialize: async () => {
+    const recovered = await audioEngine.recoverSessionLogs();
+    let asked = false;
+    try {
+      asked = (await Storage.getItem(NOTIF_ASKED_KEY)) === '1';
+    } catch {
+      asked = false;
+    }
+    set({ sessionLogs: recovered, hasAskedNotificationPermission: asked });
+  },
 
   applyEngineSnapshot: (snapshot) => {
     set((prev) => ({
@@ -55,16 +85,54 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       currentTrackId: snapshot.currentTrackId,
       currentTrackName: snapshot.currentTrackName,
       trackSwitchCount: snapshot.trackSwitchCount,
+      sleepTimerHours: snapshot.sleepTimerHours,
+      sleepTimerEndAtMs: snapshot.sleepTimerEndAtMs,
       errorMessage: snapshot.errorMessage,
     }));
+    if (snapshot.state === 'idle' || snapshot.state === 'playing') {
+      void get().refreshSessionLogs();
+    }
   },
 
   start: async (sceneId, mode) => {
     const targetScene = sceneId ?? get().sceneId;
     const targetMode = mode ?? get().mode;
-    const sceneLevels = get().levelsByScene[targetScene] ?? DEFAULT_LAYER_LEVELS;
     set({ sceneId: targetScene, mode: targetMode });
+
+    if (!get().hasAskedNotificationPermission) {
+      const status = await audioEngine.checkNotificationPermission();
+      if (status === 'Undetermined') {
+        set({ notificationPromptVisible: true });
+        return;
+      }
+      set({ hasAskedNotificationPermission: true });
+      try {
+        await Storage.setItem(NOTIF_ASKED_KEY, '1');
+      } catch {
+        // Ignore storage failure
+      }
+    }
+
+    const sceneLevels = get().levelsByScene[targetScene] ?? DEFAULT_LAYER_LEVELS;
     await audioEngine.start(targetScene, targetMode, sceneLevels);
+  },
+
+  confirmNotificationPermissionAndStart: async () => {
+    set({
+      notificationPromptVisible: false,
+      hasAskedNotificationPermission: true,
+    });
+    try {
+      await Storage.setItem(NOTIF_ASKED_KEY, '1');
+    } catch {
+      // Ignore storage failure
+    }
+    // Permission may be granted or denied; playback proceeds either way
+    await audioEngine.requestNotificationPermission();
+
+    const { sceneId, mode, levelsByScene } = get();
+    const sceneLevels = levelsByScene[sceneId] ?? DEFAULT_LAYER_LEVELS;
+    await audioEngine.start(sceneId, mode, sceneLevels);
   },
 
   pause: async () => {
@@ -96,6 +164,15 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       },
     }));
     audioEngine.setLevel(layer, clamped);
+  },
+
+  setSleepTimer: (hours) => {
+    audioEngine.setSleepTimer(hours);
+  },
+
+  refreshSessionLogs: async () => {
+    const logs = await audioEngine.getSessionLogs();
+    set({ sessionLogs: logs });
   },
 }));
 

@@ -100,4 +100,41 @@ describe('trackRotation', () => {
 
     rotator.dispose();
   });
+
+  it('pre-schedules next track crossfade on the AudioContext clock ahead of transition', async () => {
+    const scene = createTestScene();
+    const ctx = createMockAudioContext();
+    const changed: string[] = [];
+
+    const rotator = new TrackRotator({
+      context: ctx as unknown as AudioContext,
+      destination: ctx.destination as unknown as AudioNode,
+      tracks: scene.music,
+      initialUserGain: 0.3,
+      initialDriftGain: 1.0,
+      onTrackChange: (spec) => changed.push(spec.id),
+      rng: () => 0,
+    });
+
+    await rotator.start(0);
+    // Track 1 has L=48s -> planned fadeStart = 42s -> preload fires at 22s
+    ctx.currentTime = 22;
+    await jest.advanceTimersByTimeAsync(22_000);
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
+
+    // Even before t=42s, track 2 is already scheduled on AudioContext clock!
+    expect(ctx.sources).toHaveLength(2);
+    expect(ctx.sources[1].startedAt).toBe(42);
+    expect(ctx.sources[0].stoppedAt).toBe(42 + CROSSFADE_SEC);
+
+    // Native ended callback promotes track 2 and frees track 1
+    ctx.currentTime = 48;
+    ctx.sources[0].onended?.();
+    expect(changed).toEqual(['m1', 'm2']);
+    expect(ctx.sources[0].buffer).toBeNull();
+
+    rotator.dispose();
+  });
 });

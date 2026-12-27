@@ -14,3 +14,15 @@ Items below require manual testing by a human on a real Android device (and audi
 - [ ] On a real Android phone with headphones, start `Rain on the Window` and listen for at least 10 minutes: confirm no audible seam/click at the loop point of the pad (40s) and rain ambience (60s).
 - [ ] Confirm automatic track rotation (every ~42-46s with placeholders) and the "Next track" button crossfade smoothly (~6s) with no drop/silence and clearly distinct placeholder tracks.
 - [ ] Drag each of the 3 sliders (Music, Pad, Rain ambience) rapidly up and down: confirm smooth volume transitions with no crackling or zipper noise.
+
+## Sprint 2: Chạy cả đêm (Gate 1 — MUST PASS on real Android phone before Sprint 3)
+
+See full step-by-step instructions and `adb` commands in `docs/OVERNIGHT-TEST.md`.
+
+- [ ] First-play notification permission: verify 1-sentence explanation appears before OS prompt; verify denying permission still allows playback; verify media notification shows Play/Pause + scene name + mode name (no seek controls) and stays 2-way synced with app UI.
+- [ ] 30 minutes with screen locked and charger unplugged: audio keeps running and `Track switches` increases (automatic track rotation works under lock screen).
+- [ ] Incoming phone call / audio interruption: audio pauses (`interrupted`), resumes automatically only when OS allows and user did not press Pause/Stop during interruption.
+- [ ] Unplug wired headphones / disconnect Bluetooth earbuds: audio pauses immediately and phone speaker makes NO sound. (**Note:** if `routeChange` does not fire on Android without `inCommunication`, log FAIL in `docs/TEST-LOG.md` so we add an Android `ACTION_AUDIO_BECOMING_NOISY` Expo module.)
+- [ ] 1-hour sleep timer: fades smoothly over final 60s, dismisses media notification, returns to `idle`, logs reason `timer`.
+- [ ] Swipe Owlofi away from Recents: stops completely with no lingering foreground service.
+- [ ] **GATE 1:** Two consecutive nights, each at least 7 hours on a real Android phone, without stopping unexpectedly. Record both nights in `docs/TEST-LOG.md`.

@@ -18,6 +18,25 @@ export type SleepTimerHours = 0 | 1 | 2 | 4 | 8;
 
 export type LayerLevels = Record<LayerName, number>;
 
+export type SessionEndReason =
+  | 'user'
+  | 'timer'
+  | 'interruption'
+  | 'route'
+  | 'error'
+  | 'unknown';
+
+export interface NightSessionLog {
+  id: string;
+  sceneId: SceneId;
+  mode: PlaybackMode;
+  startedAt: number;
+  endedAt: number | null;
+  lastHeartbeatAt: number;
+  reason: SessionEndReason | null;
+  trackSwitches: number;
+}
+
 export interface AudioAssetSpec {
   id: string;
   sceneId: SceneId;
@@ -48,5 +67,7 @@ export interface EngineSnapshot {
   currentTrackName: string | null;
   trackSwitchCount: number;
   levels: LayerLevels;
+  sleepTimerHours: SleepTimerHours;
+  sleepTimerEndAtMs: number | null;
   errorMessage: string | null;
 }
