@@ -1,19 +1,25 @@
 # Progress
 
 ## Sprint 0: Nền móng — DONE (automated checks passed; real-device tests pending)
+- Commit: `sprint-0: setup Expo SDK 58 foundation, audio plugin config, and test tone screen`
+- Automated checks: `typecheck` PASS, `lint` PASS, `test` PASS (2 suites / 3 tests), Android prebuild manifest verified (no `RECORD_AUDIO`).
+- Real-device checks: logged in `docs/HUMAN-TESTS.md`.
+
+## Sprint 1: Lõi âm thanh 3 lớp — DONE (automated checks passed; real-device tests pending)
 
 ### Plan & Files Created/Modified
-- Initialized Expo SDK 58 (`~58.1.5`, React Native `0.88.2`, TypeScript `strict`, `expo-router`).
-- Configured `app.json` (`com.openidear.owlofi`, dark UI, `react-native-audio-api` plugin with `iosBackgroundMode`, `androidForegroundService`, `mediaPlayback`, `stopWithTask`, required permissions, `blockedPermissions: ["android.permission.RECORD_AUDIO"]`).
-- Configured `eslint.config.js`, `jest.config.js`, `tsconfig.json`, and scripts `typecheck`, `lint`, `test`.
-- Created `src/theme.ts`, `src/strings.ts`, `src/audio/AudioEngine.ts`, `src/state/playerStore.ts`, `app/_layout.tsx`, `app/index.tsx`, unit/UI tests, `docs/DECISIONS.md`, `docs/TEST-LOG.md`, `docs/BUILD-GUIDE.md`, `docs/HUMAN-TESTS.md`, `docs/web-demo.html`.
-- Installed FFmpeg 9.1 and Eclipse Temurin JDK 17 via `winget` (with user consent).
+- Audio pipeline scripts: `scripts/audio-utils.mjs`, `scripts/make-placeholders.mjs`, `scripts/prepare-audio.mjs`, `scripts/check-audio.mjs`.
+- Generated placeholder assets for `rain-window` (`assets/audio/rain-window/{music-1..3,pad,ambience}.m4a`) and `assets/audio/manifest.json`.
+- Pure audio modules + unit tests: `src/audio/types.ts`, `src/audio/levels.ts`, `src/audio/drift.ts`, `src/audio/sleepTimer.ts`.
+- Audio core + scene loader: `src/scenes/scenes.ts`, `src/audio/layers.ts`, `src/audio/trackRotation.ts`, `src/audio/AudioEngine.ts`.
+- Store & debug UI: `src/state/playerStore.ts`, `src/components/LevelSlider.tsx`, `app/index.tsx`, `src/strings.ts`.
+- Unit & UI tests: `levels.test.ts`, `drift.test.ts`, `sleepTimer.test.ts`, `trackRotation.test.ts`, `AudioEngine.test.ts`, `app/__tests__/index.test.tsx`.
 
 ### Automated Verification
+- `npm run audio:check`: PASS (5/5 files, peak <= 0.584, seamJump <= 0.034, rmsRatio <= 1.08)
 - `npm run typecheck`: PASS (`tsc --noEmit`, 0 errors)
 - `npm run lint`: PASS (`eslint .`, 0 errors/warnings)
-- `npm test -- --watchAll=false`: PASS (2 suites, 3 tests)
-- `npx expo prebuild --platform android --no-install`: PASS — verified `android/app/src/main/AndroidManifest.xml` has `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `CentralizedForegroundService` (`mediaPlayback`, `stopWithTask="true"`), and `RECORD_AUDIO` with `tools:node="remove"`.
+- `npm test -- --watchAll=false`: PASS (6 suites, 22 tests)
 
 ### Human Tests Remaining
-- Logged in `docs/HUMAN-TESTS.md` (not marked passed; real Android phone testing required).
+- Logged in `docs/HUMAN-TESTS.md` (10-minute headphone loop-seam check, crossfade smoothness, fast slider drag check).

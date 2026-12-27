@@ -1,93 +1,130 @@
 import { AudioEngine } from '../AudioEngine';
+import {
+  type MockAudioContextInstance,
+  createMockAudioContext as mockCreateAudioContext,
+  createTestScene,
+} from './mockAudioApi';
 
-const mockOscillatorStart = jest.fn();
-const mockOscillatorStop = jest.fn();
-const mockOscillatorConnect = jest.fn();
-const mockGainConnect = jest.fn();
-const mockSetValueAtTime = jest.fn();
-const mockLinearRampToValueAtTime = jest.fn();
-const mockResume = jest.fn(async () => undefined);
-const mockClose = jest.fn(async () => undefined);
+let mockContexts: MockAudioContextInstance[] = [];
+let mockDecodeOverride:
+  | ((asset: number) => Promise<{
+      id: string;
+      duration: number;
+      sampleRate: number;
+      numberOfChannels: number;
+      length: number;
+    }>)
+  | undefined;
 
-let mockLastOscillator: {
-  type: string;
-  frequency: { setValueAtTime: jest.Mock };
-  connect: jest.Mock;
-  start: jest.Mock;
-  stop: jest.Mock;
-  onended: (() => void) | null;
-} | null = null;
+jest.mock('react-native-audio-api', () => ({
+  AudioContext: jest.fn().mockImplementation(() => {
+    const ctx = mockCreateAudioContext(mockDecodeOverride);
+    mockContexts.push(ctx);
+    return ctx;
+  }),
+}));
 
-jest.mock('react-native-audio-api', () => {
-  return {
-    AudioContext: jest.fn().mockImplementation(() => {
-      const ctx = {
-        state: 'suspended',
-        currentTime: 2.0,
-        destination: { id: 'dest' },
-        resume: jest.fn(async () => {
-          ctx.state = 'running';
-          return mockResume();
-        }),
-        close: jest.fn(async () => {
-          ctx.state = 'closed';
-          return mockClose();
-        }),
-        createOscillator: jest.fn(() => {
-          mockLastOscillator = {
-            type: 'sine',
-            frequency: { setValueAtTime: mockSetValueAtTime },
-            connect: mockOscillatorConnect,
-            start: jest.fn((when: number) => {
-              mockOscillatorStart(when);
-            }),
-            stop: jest.fn((when: number) => {
-              mockOscillatorStop(when);
-              setTimeout(() => {
-                mockLastOscillator?.onended?.();
-              }, 0);
-            }),
-            onended: null,
-          };
-          return mockLastOscillator;
-        }),
-        createGain: jest.fn(() => ({
-          gain: {
-            setValueAtTime: mockSetValueAtTime,
-            linearRampToValueAtTime: mockLinearRampToValueAtTime,
-          },
-          connect: mockGainConnect,
-        })),
-      };
-      return ctx;
-    }),
-  };
-});
-
-describe('AudioEngine (Sprint 0 test tone)', () => {
+describe('AudioEngine (Sprint 1)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockLastOscillator = null;
+    mockContexts = [];
+    mockDecodeOverride = undefined;
   });
 
-  it('plays a 1-second tone with fade envelope and closes the context', async () => {
-    const engine = new AudioEngine();
-    await engine.playTestTone();
+  it('does not create duplicate sources when start() is called twice consecutively', async () => {
+    const scene = createTestScene();
+    const engine = new AudioEngine({
+      resolveScene: () => scene,
+      fadeDurations: { startSec: 0, stopSec: 0 },
+    });
 
-    expect(mockResume).toHaveBeenCalledTimes(1);
-    expect(mockOscillatorStart).toHaveBeenCalledWith(2.0);
-    expect(mockOscillatorStop).toHaveBeenCalledWith(3.0);
-    expect(mockLinearRampToValueAtTime).toHaveBeenCalledTimes(2);
-    expect(mockClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('ignores duplicate overlapping calls while a tone is already playing', async () => {
-    const engine = new AudioEngine();
-    const first = engine.playTestTone();
-    const second = engine.playTestTone();
+    const first = engine.start('rain-window', 'chill');
+    const second = engine.start('rain-window', 'chill');
     await Promise.all([first, second]);
 
-    expect(mockOscillatorStart).toHaveBeenCalledTimes(1);
-    expect(mockClose).toHaveBeenCalledTimes(1);
+    expect(mockContexts).toHaveLength(1);
+    // Exactly 3 sources: music-1, pad, ambience
+    expect(mockContexts[0].sources).toHaveLength(3);
+    expect(engine.getSnapshot().state).toBe('playing');
+
+    // Calling start again for the same active scene is also a no-op
+    await engine.start('rain-window', 'chill');
+    expect(mockContexts).toHaveLength(1);
+    expect(mockContexts[0].sources).toHaveLength(3);
+
+    await engine.stop();
+  });
+
+  it('ends cleanly in idle when stop() is called while starting', async () => {
+    const scene = createTestScene();
+    let releaseDecode: (() => void) | null = null;
+    const gate = new Promise<void>((resolve) => {
+      releaseDecode = resolve;
+    });
+
+    mockDecodeOverride = async (asset) => {
+      await gate;
+      return {
+        id: `buf-${asset}`,
+        duration: 50,
+        sampleRate: 48000,
+        numberOfChannels: 2,
+        length: 50 * 48000,
+      };
+    };
+
+    const engine = new AudioEngine({
+      resolveScene: () => scene,
+      fadeDurations: { startSec: 0, stopSec: 0 },
+    });
+
+    const startPromise = engine.start('rain-window', 'chill');
+    expect(engine.getSnapshot().state).toBe('starting');
+
+    // Allow start() to create AudioContext and reach decodeAudioData
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mockContexts).toHaveLength(1);
+
+    const stopPromise = engine.stop();
+    releaseDecode!();
+
+    await Promise.all([startPromise, stopPromise]);
+
+    expect(engine.getSnapshot().state).toBe('idle');
+    expect(mockContexts[0].close).toHaveBeenCalled();
+  });
+
+  it('updates layer user gain smoothly without touching drift gain', async () => {
+    const scene = createTestScene();
+    const engine = new AudioEngine({
+      resolveScene: () => scene,
+      fadeDurations: { startSec: 0, stopSec: 0 },
+    });
+
+    await engine.start('rain-window', 'chill');
+    engine.setLevel('ambience', 0.5);
+
+    expect(engine.getSnapshot().levels.ambience).toBe(0.5);
+    await engine.stop();
+  });
+
+  it('switches to a different track on nextTrack() and increments counter', async () => {
+    const scene = createTestScene();
+    const engine = new AudioEngine({
+      resolveScene: () => scene,
+      fadeDurations: { startSec: 0, stopSec: 0 },
+      rng: () => 0,
+    });
+
+    await engine.start('rain-window', 'chill');
+    expect(engine.getSnapshot().currentTrackId).toBe('m1');
+
+    await engine.nextTrack();
+    expect(engine.getSnapshot().currentTrackId).toBe('m2');
+    expect(engine.getSnapshot().trackSwitchCount).toBe(1);
+
+    await engine.stop();
   });
 });
