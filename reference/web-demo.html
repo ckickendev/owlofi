@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Owlofi: night music that drifts into rain</title>
+<meta name="description" content="Music for staying up late alone. Tap once when you go to bed and it thins out until only the rain is left. Try it in your browser.">
+<style>
+:root{
+  color-scheme:dark;
+  --night:#141a2e; --deep:#0d1222; --line:#323c5c;
+  --text:#ece8df; --soft:#b3b6c6;
+  --lamp:#f2b36b; --moon:#93a9dd; --ink:#1a1408;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--night);color:var(--text);
+  font:400 1.0625rem/1.6 "Segoe UI Variable Text","Avenir Next","Segoe UI",system-ui,sans-serif}
+.wrap{max-width:1088px;margin:0 auto;padding-inline:24px}
+h1,h2,h3{font-family:"Segoe UI Variable Display","Avenir Next","Segoe UI",system-ui,sans-serif;
+  line-height:1.12;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(2.5rem,6.4vw,4.4rem);font-weight:640}
+h2{font-size:clamp(1.65rem,3.4vw,2.4rem);font-weight:620}
+h3{font-size:1.15rem;letter-spacing:-.005em;line-height:1.3}
+p{margin:0;max-width:62ch;text-wrap:pretty}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--moon);outline-offset:3px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:16px}
+.name{display:flex;align-items:center;gap:10px;font-weight:680;font-size:1.25rem;letter-spacing:-.02em}
+.name svg{width:30px;height:30px}
+.navlink{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
+
+.hero{padding-block:clamp(20px,4vw,48px) clamp(56px,8vw,96px)}
+.hero .lede{margin-top:18px;font-size:1.2rem;color:var(--soft);max-width:54ch}
+
+.demo{margin-top:36px;background:var(--deep);border-radius:18px;overflow:hidden}
+.scene{display:block;width:100%;height:clamp(330px,42vw,460px)}
+.rain line{stroke:#a9bbe6;stroke-width:1.6;stroke-linecap:round;animation:fall linear infinite}
+@keyframes fall{from{transform:translate(0,-80px)}to{transform:translate(-36px,440px)}}
+.owl{animation:breathe 5s ease-in-out infinite;transform-origin:500px 402px}
+@keyframes breathe{50%{transform:scale(1.012,.988)}}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:20px 24px 0}
+.btn{border:0;border-radius:999px;background:var(--lamp);color:var(--ink);font-weight:650;
+  min-height:50px;padding:0 26px;white-space:nowrap}
+.btn:hover{background:#f8c68c}
+.btn.bed{background:var(--moon)}
+.btn.bed:hover{background:#adbfe9}
+.btn.bed:disabled{background:transparent;color:var(--soft);box-shadow:inset 0 0 0 1px var(--line);cursor:default}
+#now{color:var(--soft);margin-left:auto;text-align:right}
+.drift{padding:22px 24px 8px}
+.lane{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:end;gap:14px;margin-bottom:6px}
+.lane span{font-size:.95rem;color:var(--soft);line-height:1.2}
+.lanes{position:relative}
+.lane svg{display:block;width:100%;height:34px}
+#head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);left:90px}
+.axis{display:flex;justify-content:space-between;gap:12px;margin-left:90px;color:var(--soft);font-size:.95rem;line-height:1.3;padding-top:6px}
+.demo-note{padding:12px 24px 24px;color:var(--soft);font-size:.95rem;max-width:none}
+
+section.block{padding-block:clamp(56px,8vw,96px)}
+.band{background:var(--deep)}
+.windows{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.windows svg{display:block;width:100%;height:auto;border-radius:12px}
+.windows h3{margin-top:14px}
+.windows p{color:var(--soft);margin-top:4px}
+.sub{margin-top:14px;color:var(--soft)}
+
+.nightlist{list-style:none;margin:36px 0 0;padding:0}
+.nightlist li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:4px 40px;padding-block:22px;border-top:1px solid var(--line)}
+.nightlist time{font-size:1.5rem;font-weight:620;letter-spacing:-.02em;line-height:1.3;font-variant-numeric:tabular-nums}
+.nightlist p{color:var(--soft);margin-top:4px}
+
+.join{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px 64px;align-items:start}
+.join .intro p{margin-top:16px;color:var(--soft)}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0;font-weight:600;margin-bottom:10px}
+.plan{display:flex;justify-content:space-between;gap:16px;align-items:center;
+  border:1px solid var(--line);border-radius:14px;padding:16px 20px;cursor:pointer}
+.plan+.plan{margin-top:12px}
+.plan:has(input:checked){border-color:var(--lamp);box-shadow:inset 0 0 0 1px var(--lamp)}
+.plan:has(input:focus-visible){outline:3px solid var(--moon);outline-offset:3px}
+.plan input{width:20px;height:20px;margin:0;accent-color:var(--lamp);flex:none}
+.plan .what{flex:1;min-width:0}
+.plan small{display:block;color:var(--soft);font-size:.95rem;line-height:1.45}
+.plan .price{font-size:1.4rem;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.email{margin-top:24px}
+.email label{display:block;font-weight:600;margin-bottom:8px}
+.row{display:flex;gap:10px}
+.row input{flex:1;min-width:0;min-height:50px;border-radius:12px;border:1px solid #707b9e;background:var(--deep);padding:0 16px}
+.row input::placeholder{color:#969cb4}
+.trap{display:none}
+.fine{margin-top:12px;font-size:.95rem;color:var(--soft)}
+#status{margin-top:14px;font-weight:600;min-height:1.6em}
+#status.bad{color:var(--lamp)}
+
+.faq{margin-top:32px}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding-block:18px;font-weight:600;font-size:1.1rem}
+details p{padding-bottom:22px;color:var(--soft)}
+footer{padding-block:32px 48px;color:var(--soft);font-size:.95rem}
+
+@media (max-width:820px){
+  .windows{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 16px}
+  .join,.nightlist li{grid-template-columns:minmax(0,1fr)}
+  #now{margin-left:0;text-align:left;width:100%}
+}
+@media (max-width:480px){
+  .wrap{padding-inline:18px}
+  .controls .btn{width:100%}
+  .controls,.drift{padding-inline:18px}
+  .demo-note{padding-inline:18px}
+  .row{flex-direction:column}
+  .row input{flex:none}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .owl{animation:none}
+  .rain line{animation:none;transform:translateY(var(--rest))}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="name">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 9l7 4h10l7-4v16a12 12 0 0 1-24 0z" fill="#8a7361"/><circle cx="14.500" cy="20" r="6" fill="#f2b36b"/><circle cx="25.500" cy="20" r="6" fill="#f2b36b"/><circle cx="14.500" cy="20" r="3" fill="#141a2e"/><circle cx="25.500" cy="20" r="3" fill="#141a2e"/><path d="M18 25h4l-2 4z" fill="#ece8df"/></svg>
+      Owlofi</span>
+    <a class="navlink" href="#join">Join the waitlist</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <h1>Stay up. Drift off.</h1>
+    <p class="lede">Owlofi is a night music app in the making. Put it on while you’re up late by yourself. Tap once when you go to bed, and the music thins out until only the rain is left.</p>
+
+    <div class="demo" role="group" aria-label="Try a night in under a minute">
+      <svg class="scene" id="scene" viewBox="0 0 1040 460" preserveAspectRatio="xMidYMax slice" role="img" aria-label="An owl wearing headphones on a windowsill, with rain over a city at night">
+        <defs>
+          <radialGradient id="glow"><stop offset="0" stop-color="#f2b36b" stop-opacity=".55"/><stop offset="1" stop-color="#f2b36b" stop-opacity="0"/></radialGradient>
+          <clipPath id="eyeL"><circle cx="476" cy="286" r="19"/></clipPath>
+          <clipPath id="eyeR"><circle cx="524" cy="286" r="19"/></clipPath>
+        </defs>
+        <rect width="1040" height="460" fill="#1c2644"/>
+        <g fill="#141c36"><path d="M0 250h70v-60h84v40h60v-90h70v120h66v-50h92v30h70v-110h64v90h78v-50h80v70h64v-96h84v66h70v-40h88v230H0z"/></g>
+        <g id="lights"></g>
+        <g fill="#0f162b"><path d="M0 330h120v-40h90v60h130v-50h80v30h190v-46h90v60h110v-40h110v30h120v100H0z"/></g>
+        <g class="rain" id="rain" opacity=".5"></g>
+        <g fill="#2a3352"><rect width="1040" height="16"/><rect width="16" height="460"/><rect x="1024" width="16" height="460"/><rect x="340" width="12" height="404"/><rect x="688" width="12" height="404"/></g>
+        <rect y="400" width="1040" height="60" fill="#262f4d"/><rect y="400" width="1040" height="5" fill="#3a4569"/>
+        <g id="lamp"><ellipse cx="640" cy="318" rx="250" ry="190" fill="url(#glow)"/></g>
+        <path d="M637 330h6v66h-6zM616 394h48v7h-48z" fill="#59483a"/>
+        <path id="shade" d="M618 282h44l16 52h-76z" fill="#f2b36b"/>
+        <g><path d="M376 366h42v24a11 11 0 0 1-11 11h-20a11 11 0 0 1-11-11z" fill="#93a9dd"/><path d="M418 372h6a8 8 0 0 1 0 18h-6" fill="none" stroke="#93a9dd" stroke-width="5"/></g>
+        <g class="owl">
+          <path d="M446 246l26 12h56l26-12-4 34H450z" fill="#6f5b4c"/>
+          <ellipse cx="500" cy="332" rx="62" ry="72" fill="#6f5b4c"/>
+          <ellipse cx="500" cy="354" rx="38" ry="46" fill="#a58d76"/>
+          <path d="M478 344q6 7 12 0M500 344q6 7 12 0M489 360q6 7 12 0M478 376q6 7 12 0M500 376q6 7 12 0" fill="none" stroke="#7d6756" stroke-width="3" stroke-linecap="round"/>
+          <path d="M440 318q-12 42 14 70q8-34-2-74zM560 318q12 42-14 70q-8-34 2-74z" fill="#57463a"/>
+          <circle cx="476" cy="286" r="27" fill="#d9c4a5"/><circle cx="524" cy="286" r="27" fill="#d9c4a5"/>
+          <circle cx="476" cy="286" r="19" fill="#f2b36b"/><circle cx="524" cy="286" r="19" fill="#f2b36b"/>
+          <circle cx="477" cy="286" r="11" fill="#17130f"/><circle cx="523" cy="286" r="11" fill="#17130f"/>
+          <circle cx="481" cy="281" r="3.500" fill="#fff"/><circle cx="527" cy="281" r="3.500" fill="#fff"/>
+          <g clip-path="url(#eyeL)"><rect class="lid" x="456" y="228" width="40" height="39" fill="#8a7361"/></g>
+          <g clip-path="url(#eyeR)"><rect class="lid" x="504" y="228" width="40" height="39" fill="#8a7361"/></g>
+          <path d="M493 299h14l-7 14z" fill="#e8a04e"/>
+          <path d="M440 288C440 208 560 208 560 288" fill="none" stroke="#93a9dd" stroke-width="9"/>
+          <rect x="430" y="272" width="19" height="42" rx="9" fill="#93a9dd"/><rect x="551" y="272" width="19" height="42" rx="9" fill="#93a9dd"/>
+          <path d="M478 402v-7M486 402v-7M514 402v-7M522 402v-7" stroke="#e8a04e" stroke-width="5" stroke-linecap="round"/>
+        </g>
+        <rect id="dark" width="1040" height="460" fill="#070a14" opacity="0" pointer-events="none"/>
+      </svg>
+
+      <div class="controls">
+        <button class="btn" id="play" type="button">Play the music</button>
+        <button class="btn bed" id="bed" type="button" disabled>I’m going to bed</button>
+        <p id="now" role="status">Music, warmth and rain</p>
+      </div>
+      <div class="drift">
+        <div class="lanes" aria-hidden="true">
+          <div class="lane"><span>Music</span><svg viewBox="0 0 1000 34" preserveAspectRatio="none"><path data-lane="music" fill="#f2b36b"/></svg></div>
+          <div class="lane"><span>Warmth</span><svg viewBox="0 0 1000 34" preserveAspectRatio="none"><path data-lane="pad" fill="#c58f8a"/></svg></div>
+          <div class="lane"><span>Rain</span><svg viewBox="0 0 1000 34" preserveAspectRatio="none"><path data-lane="rain" fill="#93a9dd"/></svg></div>
+          <div id="head"></div>
+        </div>
+        <div class="axis"><span>You go to bed</span><span>Until morning</span></div>
+      </div>
+      <p class="demo-note">Here, half an hour of drifting takes 40 seconds. This is a sketch played by your browser, not the app’s final music. Start with your volume low.</p>
+    </div>
+  </div>
+
+  <section class="band block">
+    <div class="wrap">
+      <h2>How a night goes</h2>
+      <ol class="nightlist">
+        <li><time>11:20 pm</time><div><h3>You’re up, and nobody needs anything</h3><p>Pick a window and the music starts. It moves from song to song, with the weather outside.</p></div></li>
+        <li><time>12:40 am</time><div><h3>One tap, lights off</h3><p>The songs fade first. A warm hum holds the room for a while, then that fades too. You choose 30, 45 or 60 minutes.</p></div></li>
+        <li><time>6:30 am</time><div><h3>Still raining</h3><p>The rain, fire or rails are made to keep going until you stop them, with your phone locked and offline.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <h2>Four windows to sit by</h2>
+      <p class="sub">Each will have its own music, its own weather and its own way of going quiet.</p>
+      <ul class="windows">
+        <li><svg viewBox="0 0 240 280" aria-hidden="true"><rect width="240" height="280" fill="#1c2644"/><path d="M0 180h50v-40h46v70h60v-50h40v30h44v90H0z" fill="#111931"/><g stroke="#a9bbe6" stroke-width="2" stroke-linecap="round" opacity=".7"><path d="M40 30l-6 34M92 60l-6 34M150 24l-6 34M200 74l-6 34M66 120l-6 34M124 134l-6 34M182 150l-6 34M30 190l-6 34M214 186l-6 34"/></g><path d="M0 244h240v36H0z" fill="#262f4d"/><path d="M168 196h26l10 30h-46z" fill="#f2b36b"/><path d="M179 226h4v18h-4z" fill="#59483a"/></svg><h3>Rain on the Window</h3><p>Soft piano and a desk lamp</p></li>
+        <li><svg viewBox="0 0 240 280" aria-hidden="true"><rect width="240" height="280" fill="#202a3d"/><circle cx="176" cy="70" r="22" fill="#ece8df"/><path d="M0 176l54-46 44 36 52-62 90 72v104H0z" fill="#16202f"/><path d="M0 206h240" stroke="#93a9dd" stroke-width="2" stroke-dasharray="34 22" opacity=".7"/><path d="M0 190h240" stroke="#f2b36b" stroke-width="3" stroke-dasharray="6 62"/><path d="M0 0h240v18H0zM0 236h240v44H0zM0 0h18v280H0zM222 0h18v280h-18z" fill="#3b3440"/><path d="M34 280v-26q0-10 10-10h62q10 0 10 10v26zM126 280v-26q0-10 10-10h62q10 0 10 10v26z" fill="#6d4247"/></svg><h3>Last Train</h3><p>Slow guitar and steady rails</p></li>
+        <li><svg viewBox="0 0 240 280" aria-hidden="true"><rect width="240" height="280" fill="#13211f"/><g fill="#ece8df"><circle cx="50" cy="40" r="2"/><circle cx="120" cy="26" r="2"/><circle cx="188" cy="52" r="2"/><circle cx="154" cy="84" r="1.500"/><circle cx="84" cy="78" r="1.500"/></g><path d="M0 210l30-110 30 110zM44 214l26-84 26 84zM150 214l28-96 28 96zM192 210l26-120 26 120z" fill="#0c1716"/><path d="M0 206h240v74H0z" fill="#1b2a24"/><path d="M120 146c26 30 34 46 28 66-4 14-16 20-28 20s-24-6-28-20c-6-20 14-28 28-66z" fill="#e8843f"/><path d="M120 184c12 16 16 24 12 34-3 7-7 10-12 10s-10-3-12-10c-3-10 6-16 12-34z" fill="#f8cf8a"/><path d="M82 238l76-14M82 224l76 14" stroke="#59483a" stroke-width="9" stroke-linecap="round"/></svg><h3>Campfire</h3><p>Warm strings and a low fire</p></li>
+        <li><svg viewBox="0 0 240 280" aria-hidden="true"><rect width="240" height="280" fill="#2a2140"/><path d="M0 280V120h44V70h52v80h30V44h56v90h58v146z" fill="#171228"/><g fill="#f2b36b"><path d="M56 86h8v10h-8zM76 110h8v10h-8zM138 62h8v10h-8zM160 62h8v10h-8zM138 96h8v10h-8zM12 140h8v10h-8zM202 156h8v10h-8zM160 130h8v10h-8z"/></g><path d="M0 250h240v30H0z" fill="#0f0c1c"/><path d="M190 250v-74q0-14-16-14" fill="none" stroke="#5b5070" stroke-width="5"/><circle cx="170" cy="166" r="8" fill="#f8cf8a"/><path d="M170 172l-34 78h70z" fill="#f2b36b" opacity=".22"/></svg><h3>City at 2 AM</h3><p>Slow jazz and far-off streets</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band block" id="join">
+    <div class="wrap join">
+      <div class="intro">
+        <h2>Want it on your phone?</h2>
+        <p>Leave your email and we’ll write once, when Owlofi is ready to try. Android comes first, then iPhone.</p>
+        <p>These are the plans we have in mind. Tell us which one you’d pick. You pay nothing today.</p>
+      </div>
+      <form id="form" novalidate>
+        <input type="hidden" name="app" value="owlofi">
+        <fieldset>
+          <legend>Which would you pick?</legend>
+          <label class="plan"><input type="radio" name="plan" value="free">
+            <span class="what"><strong>Free</strong><small>One window, all night, no ads</small></span><span class="price">$0</span></label>
+          <label class="plan"><input type="radio" name="plan" value="yearly">
+            <span class="what"><strong>Yearly</strong><small>Every window. 7 days free, then billed once a year</small></span><span class="price">$29.99</span></label>
+          <label class="plan"><input type="radio" name="plan" value="lifetime">
+            <span class="what"><strong>Lifetime</strong><small>Every window. Pay once, no subscription</small></span><span class="price">$49.99</span></label>
+        </fieldset>
+        <div class="email">
+          <label for="email">Email</label>
+          <div class="row">
+            <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="status">
+            <button class="btn" type="submit">Join the waitlist</button>
+          </div>
+          <input class="trap" type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <p class="fine">We’ll only use it to tell you about Owlofi.</p>
+          <p id="status" role="status"></p>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <h2>Fair questions</h2>
+      <div class="faq">
+        <details><summary>Will it make me fall asleep?</summary><p>We can’t promise that. It’s music and sound for a quiet night, not a treatment. If sleep has been hard for weeks, a doctor is a better place to start.</p></details>
+        <details><summary>Is the music made with AI?</summary><p>Yes, we plan to make it with AI music tools, then listen to every track and keep only the ones we’d play at night ourselves.</p></details>
+        <details><summary>Do I have to use the sleep part?</summary><p>No. Leave it on music for as long as you like. The drift only starts when you tap the button.</p></details>
+        <details><summary>Does it need the internet?</summary><p>The plan is no. The music and the weather will be stored on your phone.</p></details>
+        <details><summary>When will it be out?</summary><p>We don’t have a date yet. We want it to play through whole nights without stopping before anyone pays for it.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">Owlofi is in development and not in any app store yet.</div></footer>
+
+<script>
+// Formspree form URL. Set it to "" to stop sending while you test.
+const FORM_ENDPOINT = "";
+
+const $ = id => document.getElementById(id);
+const DEMO = 40;                       // seconds for one whole drift on this page
+const POINTS = [0, .4, .7, 1];         // same shape as the app's Drift
+const LEVELS = {music:[1,.7,0,0], pad:[0,.6,1,0], rain:[1,1,.9,.8]};
+const MAX = {music:.7, pad:.32, rain:.22};
+const BACK = 4;                        // seconds to return to music
+
+function level(lane, p){
+  const v = LEVELS[lane];
+  for (let i=1;i<POINTS.length;i++)
+    if (p <= POINTS[i]) return v[i-1]+(v[i]-v[i-1])*(p-POINTS[i-1])/(POINTS[i]-POINTS[i-1]);
+  return v[v.length-1];
+}
+
+let ctx = null, gains = null, master = null, playing = false;
+let drift = null;                      // {start, from} while drifting, {start, from, back:true} on the way back
+
+function progress(){
+  if (!drift) return 0;
+  const t = ctx.currentTime-drift.start;
+  if (drift.back){ const p = drift.from*(1-t/BACK); if (p <= 0){ drift = null; return 0; } return p; }
+  return Math.min(1, Math.max(0, t/DEMO));
+}
+
+// Eight slow bars. The ringing tail of the last bar is mixed back into the first, so the loop has no seam.
+async function renderMusic(sr){
+  const beat = 60/68, bar = beat*4, n = Math.round(bar*8*sr);
+  const oc = new OfflineAudioContext(2, n+sr*4, sr), out = oc.createBiquadFilter();
+  out.type = "lowpass"; out.frequency.value = 2400; out.connect(oc.destination);
+  const hz = m => 440*2**((m-69)/12);
+  const note = (type, m, t, dur, vol, pan=0) => {
+    const o = oc.createOscillator(), g = oc.createGain(), p = oc.createStereoPanner();
+    o.type = type; o.frequency.value = hz(m); o.detune.value = Math.sin(t*3)*5; p.pan.value = pan;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t+.02); g.gain.exponentialRampToValueAtTime(.0008, t+dur);
+    o.connect(g).connect(p).connect(out); o.start(t); o.stop(t+dur+.05);
+  };
+  const chords = [[41,57,60,64,67],[40,55,59,62,64],[38,53,57,60,64],[36,52,55,59,62],[41,57,60,64,67],[40,56,59,62,67],[45,55,59,60,64],[43,53,57,58,62]];
+  const tune = [[0,2,76],[1,1.500,74],[1,3,71],[2,2,72],[3,1,67],[4,2,72],[4,3,76],[5,2.500,74],[6,1,72],[6,3,69],[7,2,70]];
+  const nb = oc.createBuffer(1, sr*.12, sr), nd = nb.getChannelData(0);
+  for (let i=0;i<nd.length;i++) nd[i] = (Math.random()*2-1)*(1-i/nd.length)**3;
+  {
+    chords.forEach((c,b)=>{
+      const t = b*bar;
+      note("sine", c[0], t, 2.6, .3); note("sine", c[0], t+beat*2.5, 1.4, .2);
+      c.slice(1).forEach((m,i)=>{
+        note("sine", m, t+.03*i, 3.2, .1, (i-1.5)*.25); note("sine", m+12, t+.03*i, 1.1, .022, (i-1.5)*.25);
+        note("sine", m, t+beat*2.55+.02*i, 1.8, .05, (i-1.5)*.25);
+      });
+      for (const k of [0, 2.5]){
+        const o = oc.createOscillator(), g = oc.createGain(), s = t+k*beat;
+        o.frequency.setValueAtTime(95, s); o.frequency.exponentialRampToValueAtTime(45, s+.1);
+        g.gain.setValueAtTime(.26, s); g.gain.exponentialRampToValueAtTime(.001, s+.25); o.connect(g).connect(out); o.start(s); o.stop(s+.3);
+      }
+      for (let k=0;k<8;k++){
+        const n = oc.createBufferSource(), g = oc.createGain(); n.buffer = nb; g.gain.value = k%4===2 ? .09 : .025;
+        n.connect(g).connect(out); n.start(t+k*beat/2+(k%2 ? .07 : 0));
+      }
+    });
+    tune.forEach(([b,at,m])=> note("triangle", m, b*bar+at*beat, 2.2, .055, .2));
+  }
+  const long = await oc.startRendering(), loop = ctx.createBuffer(2, n, sr);
+  for (let c=0;c<2;c++){
+    const from = long.getChannelData(c), to = loop.getChannelData(c);
+    to.set(from.subarray(0, n));
+    for (let i=n;i<from.length;i++) to[i-n] += from[i];
+  }
+  return loop;
+}
+
+// Rain: filtered noise plus drops, with the tail blended into the head so it loops without a seam.
+function rainBuffer(){
+  const sr = ctx.sampleRate, n = sr*14, fade = sr*2, buf = ctx.createBuffer(2, n, sr);
+  for (let c=0;c<2;c++){
+    const raw = new Float32Array(n+fade); let low = 0, body = 0;
+    for (let i=0;i<raw.length;i++){ const w = Math.random()*2-1; low += .32*(w-low); body = body*.985+w*.05; raw[i] = low*.32+body*.55; }
+    for (let k=0;k<420;k++){
+      const at = Math.floor(Math.random()*(raw.length-2000)), f = 900+Math.random()*2200, v = .05+Math.random()*.16;
+      for (let i=0;i<1400;i++) raw[at+i] += v*Math.exp(-i/170)*Math.sin(2*Math.PI*f*i/sr);
+    }
+    const d = buf.getChannelData(c);
+    for (let i=0;i<n;i++) d[i] = i<fade ? raw[i]*Math.sqrt(i/fade)+raw[n+i]*Math.sqrt(1-i/fade) : raw[i];
+  }
+  return buf;
+}
+
+async function build(){
+  const make = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  master = make(0);
+  const limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -8; limiter.ratio.value = 12;
+  master.connect(limiter).connect(ctx.destination);
+  gains = {music:make(MAX.music), pad:make(0), rain:make(MAX.rain)};
+  Object.values(gains).forEach(g=>g.connect(master));
+
+  const m = ctx.createBufferSource(); m.buffer = await renderMusic(24000); m.loop = true; m.connect(gains.music); m.start();
+  const r = ctx.createBufferSource(); r.buffer = rainBuffer(); r.loop = true; r.connect(gains.rain); r.start();
+
+  const soft = ctx.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 620; soft.connect(gains.pad);
+  [87.31,130.81,174.61,220,261.63].forEach((f,i)=>{
+    const o = ctx.createOscillator(), g = make(.16), lfo = ctx.createOscillator(), depth = make(.08);
+    o.type = "triangle"; o.frequency.value = f; o.detune.value = i%2 ? 5 : -5; lfo.frequency.value = .05+.017*i;
+    lfo.connect(depth).connect(g.gain); o.connect(g).connect(soft); o.start(); lfo.start();
+  });
+}
+
+function hold(g, v){ g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setValueAtTime(v, ctx.currentTime); }
+
+$("play").addEventListener("click", async ()=>{
+  const play = $("play");
+  if (playing){
+    playing = false; play.textContent = "Play the music"; $("bed").disabled = true;
+    master.gain.setTargetAtTime(0, ctx.currentTime, .08);
+    setTimeout(()=>{ if (!playing) ctx.suspend(); }, 450);
+    return paint();
+  }
+  if (!ctx){
+    play.disabled = true; play.textContent = "Tuning up…";
+    ctx = new (window.AudioContext||window.webkitAudioContext)();
+    ctx.resume();                      // must run inside the tap, or phones keep it silent
+    try { await build(); }
+    catch { ctx = null; play.disabled = false; play.textContent = "Play the music"; $("now").textContent = "Your browser couldn’t start the sound. Try another browser."; return; }
+    play.disabled = false;
+  }
+  await ctx.resume();
+  playing = true; play.textContent = "Pause"; $("bed").disabled = false;
+  master.gain.setTargetAtTime(.9, ctx.currentTime, .5);
+  requestAnimationFrame(loop);
+});
+
+$("bed").addEventListener("click", ()=>{
+  const now = ctx.currentTime, p = progress();
+  if (drift && !drift.back){
+    drift = {start:now, from:p, back:true};
+    for (const k in gains){ hold(gains[k], level(k,p)*MAX[k]); gains[k].gain.linearRampToValueAtTime(level(k,0)*MAX[k], now+BACK); }
+  } else {
+    drift = {start:now-p*DEMO, from:p};
+    for (const k in gains){
+      hold(gains[k], level(k,p)*MAX[k]);
+      POINTS.forEach((at,i)=>{ if (at > p) gains[k].gain.linearRampToValueAtTime(LEVELS[k][i]*MAX[k], drift.start+at*DEMO); });
+    }
+  }
+  paint();
+});
+
+const ns = "http://www.w3.org/2000/svg", lights = [], lids = document.querySelectorAll(".lid");
+let seed = 7; const rnd = () => (seed = (seed*16807)%2147483647)/2147483647;
+for (let i=0;i<70;i++){
+  const r = document.createElementNS(ns,"rect");
+  r.setAttribute("x", 20+Math.floor(rnd()*62)*16); r.setAttribute("y", 206+Math.floor(rnd()*7)*17); r.setAttribute("width",6); r.setAttribute("height",8);
+  r.setAttribute("fill", rnd()>.3 ? "#f2b36b" : "#cfd6ee"); $("lights").append(r); lights.push({r, off:.08+rnd()*.95, max:.35+rnd()*.5});
+}
+for (let i=0;i<64;i++){
+  const l = document.createElementNS(ns,"line"), x = 20+rnd()*1040, d = .9+rnd()*.7;
+  l.setAttribute("x1",x); l.setAttribute("x2",x-2.500); l.setAttribute("y1",0); l.setAttribute("y2",18+rnd()*14);
+  l.style.animationDuration = d+"s"; l.style.animationDelay = -rnd()*d+"s"; l.style.setProperty("--rest", rnd()*380+"px"); $("rain").append(l);
+}
+document.querySelectorAll("[data-lane]").forEach(path=>{
+  let d = "M0 34"; for (let x=0;x<=1000;x+=10) d += `L${x} ${(34-32*level(path.dataset.lane, Math.min(1,x/750))).toFixed(1)}`;
+  path.setAttribute("d", d+"L1000 34Z");
+});
+
+let said = "";
+function paint(){
+  const p = ctx ? progress() : 0, sleeping = drift && !drift.back;
+  lids.forEach(l=>l.setAttribute("y", 228+39*Math.min(1, .22+p*1.05)));
+  lights.forEach(({r,off,max})=>r.setAttribute("opacity", p > off ? .04 : max));
+  $("lamp").setAttribute("opacity", 1-p*.9); $("shade").setAttribute("fill", p > .75 ? "#6a5238" : p > .4 ? "#b98850" : "#f2b36b");
+  $("dark").setAttribute("opacity", p*.45);
+  $("head").style.left = `calc(90px + (100% - 92px) * ${p*.75})`;
+  $("bed").textContent = sleeping ? "Back to music" : "I’m going to bed";
+  const text = !playing ? (ctx ? "Paused" : "Music, warmth and rain") : drift && drift.back ? "Coming back to the music" : !sleeping ? "Up late" : p < .4 ? "The music is thinning out" : p < .7 ? "The warmth is taking over" : p < 1 ? "The warmth is fading too" : "Only the rain now, until morning";
+  if (text !== said){ said = text; $("now").textContent = text; }
+}
+function loop(){ paint(); if (playing) requestAnimationFrame(loop); }
+paint();
+
+$("form").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const status = $("status"), email = $("email"), button = e.target.querySelector("button");
+  const say = (text, bad) => { status.textContent = text; status.className = bad ? "bad" : ""; };
+  email.removeAttribute("aria-invalid");
+  if (!email.checkValidity()){
+    email.setAttribute("aria-invalid","true"); email.focus();
+    return say("Enter an email address like you@example.com.", true);
+  }
+  if (!FORM_ENDPOINT) return say("Preview only: this form isn’t connected yet, so nothing was sent or saved.", true);
+  const data = new FormData(e.target);
+  if (!data.has("plan")) data.set("plan", "not chosen");
+  button.disabled = true;
+  try {
+    const res = await fetch(FORM_ENDPOINT, {method:"POST", headers:{Accept:"application/json"}, body:data});
+    if (res.ok){ say("You’re on the list. We’ll email you when Owlofi is ready to try."); email.value = ""; }
+    else if (res.status === 422) say("That email address wasn’t accepted. Check it and try again.", true);
+    else say("We couldn’t save your email just now. Please try again later.", true);
+  } catch { say("That didn’t go through. Check your connection and try again.", true); }
+  button.disabled = false;
+});
+</script>
+</body>
+</html>
