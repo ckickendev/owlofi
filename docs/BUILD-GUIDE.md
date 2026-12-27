@@ -1,0 +1,69 @@
+# Build & Environment Guide (Windows)
+
+This project requires a **development build** (`expo-dev-client`). Do **not** use Expo Go because `react-native-audio-api` contains native C++ / Android / iOS code.
+
+## 1. Windows Environment Setup
+
+Required tools:
+- **Node.js** (LTS / v20+) and **Git**
+- **FFmpeg** (used by `scripts/prepare-audio.mjs` and `scripts/check-audio.mjs`):
+  ```powershell
+  winget install -e --id Gyan.FFmpeg
+  ```
+- **Android Studio + Android SDK** (for local Android builds and `adb`):
+  - Ensure `ANDROID_HOME` points to `%LOCALAPPDATA%\Android\Sdk`
+  - Add `%LOCALAPPDATA%\Android\Sdk\platform-tools` to your User `PATH` so `adb devices` works from any terminal
+  - In Android Studio -> SDK Manager -> SDK Tools, install **NDK (Side by side)** and **CMake** (needed by `react-native-audio-api` native C++ build)
+- **JDK 17** (recommended for React Native / Gradle on Windows):
+  ```powershell
+  winget install -e --id EclipseAdoptium.Temurin.17.JDK
+  ```
+  Set `JAVA_HOME` to the installed JDK 17 directory and ensure `%JAVA_HOME%\bin` is in `PATH`.
+
+Verify in a fresh PowerShell window:
+```powershell
+node -v
+git --version
+java -version
+adb devices
+ffmpeg -version
+```
+
+## 2. Option A: Local Build (`npx expo run:android`)
+
+Best when you have Android SDK + JDK + NDK installed locally and a phone (USB debugging on) or Android Emulator attached.
+
+1. Connect your Android phone with **USB Debugging** enabled (or start your Android Emulator), then verify:
+   ```powershell
+   adb devices
+   ```
+2. Build and install the development build:
+   ```powershell
+   npx expo run:android
+   ```
+   On subsequent runs when native code has not changed, just start Metro:
+   ```powershell
+   npx expo start --dev-client
+   ```
+
+## 3. Option B: Cloud Build (EAS Build)
+
+Best if you do not want to compile native C++/Gradle locally on Windows (or when building for iOS without a Mac).
+
+1. Install EAS CLI and log in (requires your own Expo account):
+   ```powershell
+   npm install -g eas-cli
+   eas login
+   ```
+2. Configure EAS once (creates `eas.json`):
+   ```powershell
+   eas build:configure
+   ```
+3. Build an Android development APK in the cloud:
+   ```powershell
+   eas build --profile development --platform android
+   ```
+4. Download the resulting `.apk` on your Android phone (or install via `adb install <file>.apk`), then run Metro locally:
+   ```powershell
+   npx expo start --dev-client
+   ```
