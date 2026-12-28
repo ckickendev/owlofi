@@ -50,5 +50,5 @@
 - Drawn ahead of time at the owner's request: `TrainWindow.tsx`, `CampfireWindow.tsx`, `CityWindow.tsx`, with shared `SceneLayer.tsx` and `useLoop.ts`. `PlaceholderWindow.tsx` is gone.
 - Development screen `app/scene-preview.tsx`: pick a scene and a Drift step.
 - Automated checks: `typecheck` PASS, `lint` PASS, `test` PASS (14 suites / 83 tests).
-- Looked at in a desktop browser only (tall, card and Drift 0/50/100% sizes, 90 seconds of motion). Not yet seen on an emulator or a phone.
+- Looked at in a desktop browser and on the emulator (see `docs/TEST-LOG.md`). Not yet seen on a phone; smoothness is still unproven.
 - Remaining: real audio for all windows, and the Sprint 5 section of `docs/HUMAN-TESTS.md`.

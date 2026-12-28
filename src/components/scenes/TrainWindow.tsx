@@ -32,7 +32,7 @@ const STARS = [
 const FARM_LIGHTS = [
   [58, 306, 0.35],
   [66, 306, 0.5],
-  [204, 300, 0.7],
+  [206, 312, 0.7],
   [318, 309, 0.25],
   [326, 309, 0.85],
 ] as const;
@@ -80,7 +80,7 @@ export function TrainWindow({ progress, fit, moving }: WindowProps) {
               fill="#111a2c"
             />
             <Path
-              d={`M${x + 46} 314v-14l16-12 16 12v14zM${x + 306} 316v-13l16-11 16 11v13z`}
+              d={`M${x + 46} 314v-14l16-12 16 12v14zM${x + 192} 318v-14l16-12 16 12v14zM${x + 306} 316v-13l16-11 16 11v13z`}
               fill="#0c1424"
             />
             <Path

@@ -103,3 +103,14 @@ Not tested: a real 30-minute Drift, a full night, a real phone, and how it sound
 | Frames drawn in 5 s: playing / paused / in background | 308 / 0 / 0 (media session still `PLAYING` in background) |
 
 Not tested: TalkBack, reduced motion, the 30-minute locked run, a real phone.
+
+### 2026-12-28 — Sprint 5 scene art on emulator (`emulator-5554`, NOT a real phone)
+
+| Check | Result |
+|---|---|
+| Last Train, Campfire and City at 2 AM at Drift 0% and 100% | PASS (nothing important cut off at 1080x2400) |
+| City clouds through one full 4-minute lap | PASS (no seam or jump in screenshots before and after) |
+| Farm light without a house in Last Train | FOUND and fixed |
+| Frames in 10 s, rain / train / fire / city | 176 / 178 / 168 / 166: all slow, and the Sprint 4 rain was just as slow in the same session (107-131) |
+
+Smoothness could not be judged: the emulator was slow for every scene. Not tested: reduced motion, a real phone.
