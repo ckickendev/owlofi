@@ -46,7 +46,7 @@ Best when you have Android SDK + JDK + NDK installed locally and a phone (USB de
    npx expo start --dev-client
    ```
 
-> **Windows `MAX_PATH` (260-character) tip for CMake / Ninja:** If the project path is long (for example under `OneDrive\Documents\workspace\owlofi`), Ninja may fail with `Filename longer than 260 characters` during C++ builds (`react-native-audio-api`, `react-native-reanimated`, `react-native-worklets`). Either keep the repo in a short path (e.g. `C:\owlofi`), enable Windows Long Paths, or set a short `buildStagingDirectory` (e.g. `%USERPROFILE%\.c`) with `-DCMAKE_OBJECT_PATH_MAX=220` in `android/build.gradle` before running Gradle.
+> **Windows `MAX_PATH` (260-character) tip for CMake / Ninja:** If the project path is long (for example under `OneDrive\Documents\workspace\owlofi`), Ninja may fail with `Filename longer than 260 characters` during C++ builds (`react-native-audio-api`, `react-native-reanimated`, `react-native-worklets`). Either keep the repo in a short path (e.g. `C:\owlofi`), enable Windows Long Paths, or set a short `buildStagingDirectory` (e.g. `%USERPROFILE%\.c`) with `-DCMAKE_OBJECT_PATH_MAX=240` (220 is too short for `arm64-v8a` release builds) in `android/build.gradle` before running Gradle.
 
 ## 3. Option B: Cloud Build (EAS Build)
 

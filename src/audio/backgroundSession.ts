@@ -137,12 +137,13 @@ export class NativeBackgroundSession implements BackgroundSessionController {
     state: 'playing' | 'paused';
   }): Promise<void> {
     try {
-      await PlaybackNotificationManager.show({
+      const content = {
         title: info.sceneName,
         artist: formatModeArtist(info.mode),
         state: info.state,
         isLiveStream: true,
-      });
+      };
+      await PlaybackNotificationManager.show(content);
 
       if (!this.controlsConfigured) {
         this.controlsConfigured = true;
@@ -151,6 +152,9 @@ export class NativeBackgroundSession implements BackgroundSessionController {
         for (const control of DISABLED_CONTROLS) {
           await PlaybackNotificationManager.enableControl(control, false);
         }
+        // On Android enableControl() only reaches the media session on the next
+        // full show(). Without this, lock-screen and headset buttons do nothing.
+        await PlaybackNotificationManager.show(content);
       }
     } catch {
       // Permission denied or notification unavailable must not block audio
