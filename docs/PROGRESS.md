@@ -37,3 +37,11 @@
 - Automated checks: `typecheck` PASS, `lint` PASS, `audio:check` PASS, `test` PASS (11 suites / 56 tests).
 - Emulator: 60-second Drift, screen lock, pause/resume and back to music PASS (see `docs/TEST-LOG.md`).
 - Remaining: `docs/HUMAN-TESTS.md`, Sprint 2 (Gate 1) and Sprint 3 sections.
+
+## Sprint 4: Interface — CODE DONE (Gate 1 and real-device tests pending)
+- Started at the owner's request while Gate 1 is still open.
+- Screens: `app/index.tsx` (pick a window), `app/player.tsx`, `app/settings.tsx`, `app/debug.tsx` (development only).
+- New: `src/components/scenes/` (rain window, owl, placeholder art), `SoundSheet`, `DimClock`, `Button`, `src/hooks/`, `src/state/settingsStore.ts`, `savedSettings.ts`, `playerView.ts`, `src/scenes/sceneInfo.ts`.
+- Automated checks: `typecheck` PASS, `lint` PASS, `audio:check` PASS, `test` PASS (13 suites / 77 tests).
+- Emulator: see `docs/TEST-LOG.md`.
+- Remaining: `docs/HUMAN-TESTS.md`, Sprint 2 (Gate 1), Sprint 3 and Sprint 4 sections.

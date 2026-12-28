@@ -35,3 +35,13 @@ See full step-by-step instructions and `adb` commands in `docs/OVERNIGHT-TEST.md
 - [ ] Pause during Drift, wait 10 minutes, resume: it continues from the same place with no jump.
 - [ ] Listen for at least 30 minutes, then press Pause and Stop: both fade out softly over about 1 second.
 - [ ] One full night in Sleep mode: the rain is still playing in the morning.
+
+## Sprint 4: Interface
+
+- [ ] Close the app, open it, tap a window once: sound starts with no other tap.
+- [ ] Give the phone to someone who has never seen Owlofi and say "you want to sleep now": they find `I'm going to bed` without help.
+- [ ] Turn on TalkBack: pick a window, go to bed, change a level, set the timer, and stop from the dark screen.
+- [ ] Set text size to 200%: everything can be read and reached (screen width 360 dp if possible).
+- [ ] In a dark room, leave the player in Sleep for 20 seconds: the clock is dark enough. Touch once: it only brightens.
+- [ ] Turn on "Remove animations" on the phone: the rain stands still.
+- [ ] Repeat the 30-minute locked-screen test from Sprint 2.

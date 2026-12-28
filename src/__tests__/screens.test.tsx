@@ -1,0 +1,205 @@
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import PickWindowScreen from '../../app/index';
+import PlayerScreen from '../../app/player';
+import SettingsScreen from '../../app/settings';
+import { audioEngine } from '../audio/AudioEngine';
+import { IDLE_DIM_MS } from '../hooks/useIdleDim';
+import { usePlayerStore } from '../state/playerStore';
+import { createDefaultSettings } from '../state/savedSettings';
+import { useSettingsStore } from '../state/settingsStore';
+import { strings } from '../strings';
+
+const mockRouter = {
+  push: jest.fn(),
+  back: jest.fn(),
+  replace: jest.fn(),
+  canGoBack: () => true,
+};
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useIsFocused: () => true,
+}));
+// Only what Rain uses. The real motion is checked on a device.
+jest.mock('react-native-reanimated', () => {
+  const { View } = jest.requireActual('react-native');
+  return {
+    __esModule: true,
+    default: { View },
+    Easing: { linear: undefined },
+    cancelAnimation: jest.fn(),
+    useAnimatedStyle: () => ({}),
+    useSharedValue: () => ({ get: () => 0, set: jest.fn() }),
+    withRepeat: jest.fn(),
+    withTiming: jest.fn(),
+  };
+});
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(async () => null),
+    setItem: jest.fn(async () => undefined),
+    removeItem: jest.fn(),
+  },
+}));
+jest.mock('../audio/AudioEngine', () => ({
+  audioEngine: {
+    start: jest.fn(async () => undefined),
+    pause: jest.fn(async () => undefined),
+    resume: jest.fn(async () => undefined),
+    stop: jest.fn(async () => undefined),
+    setLevel: jest.fn(),
+    setSleepTimer: jest.fn(),
+    goToSleep: jest.fn(),
+    backToMusic: jest.fn(),
+    setDriftMinutes: jest.fn(),
+    checkNotificationPermission: jest.fn(async () => 'Granted'),
+    subscribe: jest.fn(() => () => undefined),
+  },
+}));
+
+const metrics = {
+  frame: { x: 0, y: 0, width: 360, height: 740 },
+  insets: { top: 24, left: 0, right: 0, bottom: 24 },
+};
+const show = (screen: React.ReactElement) =>
+  render(<SafeAreaProvider initialMetrics={metrics}>{screen}</SafeAreaProvider>);
+const text = strings.player;
+
+describe('screens', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    useSettingsStore.setState(createDefaultSettings());
+    usePlayerStore.setState({
+      ready: true,
+      state: 'idle',
+      sceneId: 'rain-window',
+      mode: 'chill',
+      driftProgress: 0,
+      errorMessage: null,
+      hasAskedNotificationPermission: true,
+      notificationPromptVisible: false,
+    });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('starts Chill with one tap on a window', async () => {
+    const { getByRole, getByText } = await show(<PickWindowScreen />);
+    expect(getByText(strings.home.welcome)).toBeTruthy();
+    await fireEvent.press(getByRole('button', { name: /Rain on the Window/ }));
+    expect(audioEngine.start).toHaveBeenCalledWith(
+      'rain-window',
+      'chill',
+      expect.anything()
+    );
+    expect(mockRouter.push).toHaveBeenCalledWith('/player');
+  });
+
+  it('does not start a window that has no sound yet', async () => {
+    const { getByRole } = await show(<PickWindowScreen />);
+    await fireEvent.press(getByRole('button', { name: /Last Train/ }));
+    expect(audioEngine.start).not.toHaveBeenCalled();
+  });
+
+  it('returns to a running Drift without restarting it', async () => {
+    useSettingsStore.setState({ lastSceneId: 'rain-window' });
+    usePlayerStore.setState({ state: 'playing', mode: 'sleep' });
+    const { getByRole, queryByText } = await show(<PickWindowScreen />);
+    expect(queryByText(strings.home.welcome)).toBeNull();
+    await fireEvent.press(getByRole('button', { name: /Rain on the Window/ }));
+    expect(audioEngine.start).not.toHaveBeenCalled();
+    expect(mockRouter.push).toHaveBeenCalledWith('/player');
+  });
+
+  it('goes to bed and back, and remembers the Drift time', async () => {
+    usePlayerStore.setState({ state: 'playing' });
+    const { getByRole } = await show(<PlayerScreen />);
+    await fireEvent.press(getByRole('button', { name: text.goToSleep }));
+    expect(audioEngine.goToSleep).toHaveBeenCalledTimes(1);
+    await fireEvent.press(getByRole('radio', { name: /45 min/ }));
+    expect(useSettingsStore.getState().driftMinutes).toBe(45);
+
+    await act(async () => usePlayerStore.setState({ mode: 'sleep' }));
+    await fireEvent.press(getByRole('button', { name: text.backToMusic }));
+    expect(audioEngine.backToMusic).toHaveBeenCalledTimes(1);
+  });
+
+  it('dims after 20 seconds in Sleep; the first touch only brightens', async () => {
+    usePlayerStore.setState({ state: 'playing', mode: 'sleep' });
+    const { getByRole, queryByRole } = await show(<PlayerScreen />);
+    await act(async () => jest.advanceTimersByTime(IDLE_DIM_MS - 100));
+    expect(queryByRole('button', { name: text.stop })).toBeNull();
+    await act(async () => jest.advanceTimersByTime(200));
+
+    expect(queryByRole('button', { name: text.backToMusic })).toBeNull();
+    await fireEvent.press(getByRole('button', { name: text.stop }));
+    expect(audioEngine.stop).not.toHaveBeenCalled();
+    await fireEvent.press(getByRole('button', { name: text.stop }));
+    expect(audioEngine.stop).toHaveBeenCalledTimes(1);
+    expect(getByRole('button', { name: text.backToMusic })).toBeTruthy();
+  });
+
+  it('never dims in Chill, and stays dark when the timer ends the night', async () => {
+    usePlayerStore.setState({ state: 'playing', mode: 'chill' });
+    const { getByRole, queryByRole } = await show(<PlayerScreen />);
+    await act(async () => jest.advanceTimersByTime(IDLE_DIM_MS * 3));
+    expect(queryByRole('button', { name: text.stop })).toBeNull();
+
+    await act(async () => usePlayerStore.setState({ mode: 'sleep' }));
+    await act(async () => jest.advanceTimersByTime(IDLE_DIM_MS + 100));
+    await act(async () => usePlayerStore.setState({ state: 'idle' }));
+    expect(queryByRole('button', { name: text.stop })).toBeNull();
+    expect(getByRole('button', { name: new RegExp(text.dimHint) })).toBeTruthy();
+  });
+
+  it.each([
+    ['starting', text.status.starting],
+    ['interrupted', text.status.interrupted],
+    ['error', text.status.error],
+  ] as const)('explains the %s state', async (state, message) => {
+    usePlayerStore.setState({ state });
+    const { getByText } = await show(<PlayerScreen />);
+    expect(getByText(new RegExp(message.slice(0, 20)))).toBeTruthy();
+  });
+
+  it('can be cancelled while the window is still opening', async () => {
+    usePlayerStore.setState({ state: 'starting' });
+    const { getByRole } = await show(<PlayerScreen />);
+    await fireEvent.press(getByRole('button', { name: text.pause }));
+    expect(audioEngine.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers a retry when the music could not be reloaded', async () => {
+    usePlayerStore.setState({ state: 'playing', errorMessage: 'decode failed' });
+    const { getByRole } = await show(<PlayerScreen />);
+    await fireEvent.press(getByRole('button', { name: text.retryMusic }));
+    expect(audioEngine.backToMusic).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens levels and timer, usable with a screen reader', async () => {
+    usePlayerStore.setState({ state: 'playing' });
+    const { getByRole, getByLabelText } = await show(<PlayerScreen />);
+    await fireEvent.press(getByRole('button', { name: text.sound }));
+    await fireEvent(getByLabelText(text.levels.warmth), 'accessibilityAction', {
+      nativeEvent: { actionName: 'decrement' },
+    });
+    expect(audioEngine.setLevel).toHaveBeenCalledWith(
+      'pad',
+      expect.closeTo(0.6, 5)
+    );
+    await fireEvent.press(getByRole('radio', { name: /2 hours/ }));
+    expect(audioEngine.setSleepTimer).toHaveBeenCalledWith(2);
+  });
+
+  it('shows battery help, privacy and sound credits', async () => {
+    const { getByText, getAllByText } = await show(<SettingsScreen />);
+    expect(getByText(strings.settings.allNight.title)).toBeTruthy();
+    expect(getByText('Samsung')).toBeTruthy();
+    expect(getByText(strings.settings.privacy.body)).toBeTruthy();
+    expect(getAllByText(/License: /)).toHaveLength(5);
+  });
+});

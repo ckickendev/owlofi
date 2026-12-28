@@ -11,10 +11,11 @@ import { colors, fontSize, radius, spacing, touchTargetMin } from '../theme';
 interface LevelSliderProps {
   label: string;
   value: number;
+  hint?: string;
   onChange: (nextValue: number) => void;
 }
 
-export function LevelSlider({ label, value, onChange }: LevelSliderProps) {
+export function LevelSlider({ label, value, hint, onChange }: LevelSliderProps) {
   const [trackWidth, setTrackWidth] = useState(1);
 
   const handleTouch = (event: GestureResponderEvent) => {
@@ -42,22 +43,30 @@ export function LevelSlider({ label, value, onChange }: LevelSliderProps) {
         <Text style={styles.label}>{label}</Text>
         <Text style={styles.percent}>{percent}%</Text>
       </View>
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       <View
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={label}
+        accessibilityHint={hint}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(event) => {
+          const step = event.nativeEvent.actionName === 'increment' ? 0.1 : -0.1;
+          onChange(Math.max(0, Math.min(1, clamped + step)));
+        }}
         accessibilityValue={{ min: 0, max: 100, now: percent }}
         style={styles.touchArea}
         onLayout={handleLayout}
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
         onResponderGrant={handleTouch}
         onResponderMove={handleTouch}
       >
-        <View style={styles.track}>
+        <View pointerEvents="none" style={styles.track}>
           <View style={[styles.fill, { width: `${percent}%` }]} />
         </View>
-        <View style={[styles.thumb, { left: thumbLeft }]} />
+        <View pointerEvents="none" style={[styles.thumb, { left: thumbLeft }]} />
       </View>
     </View>
   );
@@ -71,12 +80,14 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: spacing.sm,
     alignItems: 'center',
   },
   label: {
     color: colors.text,
     fontSize: fontSize.body,
   },
+  hint: { color: colors.soft, fontSize: fontSize.body },
   percent: {
     color: colors.soft,
     fontSize: fontSize.body,

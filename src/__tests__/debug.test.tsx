@@ -1,9 +1,9 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import DebugPlayerScreen from '../index';
-import { audioEngine } from '../../src/audio/AudioEngine';
-import { DEFAULT_LAYER_LEVELS } from '../../src/audio/levels';
-import { usePlayerStore } from '../../src/state/playerStore';
-import { strings } from '../../src/strings';
+import DebugPlayerScreen from '../../app/debug';
+import { audioEngine } from '../audio/AudioEngine';
+import { DEFAULT_LAYER_LEVELS } from '../audio/levels';
+import { usePlayerStore } from '../state/playerStore';
+import { strings } from '../strings';
 
 jest.mock('expo-sqlite/kv-store', () => ({
   __esModule: true,
@@ -13,7 +13,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
   },
 }));
 
-jest.mock('../../src/audio/AudioEngine', () => ({
+jest.mock('../audio/AudioEngine', () => ({
   audioEngine: {
     start: jest.fn(async () => undefined),
     pause: jest.fn(async () => undefined),
@@ -34,7 +34,7 @@ jest.mock('../../src/audio/AudioEngine', () => ({
   },
 }));
 
-describe('DebugPlayerScreen (Sprint 2)', () => {
+describe('Debug player', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     usePlayerStore.setState({
@@ -44,12 +44,6 @@ describe('DebugPlayerScreen (Sprint 2)', () => {
       currentTrackId: null,
       currentTrackName: null,
       trackSwitchCount: 0,
-      levelsByScene: {
-        'rain-window': { ...DEFAULT_LAYER_LEVELS },
-        'last-train': { ...DEFAULT_LAYER_LEVELS },
-        campfire: { ...DEFAULT_LAYER_LEVELS },
-        'city-2am': { ...DEFAULT_LAYER_LEVELS },
-      },
       driftMinutes: 30,
       driftProgress: 0,
       driftPreview: false,
@@ -62,30 +56,31 @@ describe('DebugPlayerScreen (Sprint 2)', () => {
     });
   });
 
-  it('asks for notification permission with explanation on first play and still plays if denied', async () => {
+  it('plays at once and explains notifications without blocking the sound', async () => {
     const { getByText, getByRole } = await render(<DebugPlayerScreen />);
 
-    const playButton = getByRole('button', { name: strings.debugPlayer.play });
-    await fireEvent.press(playButton);
-
+    await fireEvent.press(
+      getByRole('button', { name: strings.debugPlayer.play })
+    );
+    expect(audioEngine.start).toHaveBeenCalledWith(
+      'rain-window',
+      'chill',
+      DEFAULT_LAYER_LEVELS
+    );
     await waitFor(() => {
       expect(getByText(strings.notifications.explanation)).toBeTruthy();
     });
-    expect(audioEngine.start).not.toHaveBeenCalled();
+    expect(audioEngine.requestNotificationPermission).not.toHaveBeenCalled();
 
-    const continueButton = getByRole('button', {
-      name: strings.notifications.continueButton,
-    });
-    await fireEvent.press(continueButton);
-
+    await fireEvent.press(
+      getByRole('button', { name: strings.notifications.continueButton })
+    );
     await waitFor(() => {
       expect(audioEngine.requestNotificationPermission).toHaveBeenCalledTimes(1);
-      expect(audioEngine.start).toHaveBeenCalledWith(
-        'rain-window',
-        'chill',
-        DEFAULT_LAYER_LEVELS
-      );
     });
+    // The mock denies it; playback is neither stopped nor started again.
+    expect(audioEngine.stop).not.toHaveBeenCalled();
+    expect(audioEngine.start).toHaveBeenCalledTimes(1);
   });
 
   it('updates sleep timer when timer chip is pressed', async () => {

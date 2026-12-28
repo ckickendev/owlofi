@@ -2,29 +2,30 @@ import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { audioEngine } from '../audio/AudioEngine';
 import { DEFAULT_DRIFT_MINUTES } from '../audio/drift';
-import { DEFAULT_LAYER_LEVELS, clampSlider } from '../audio/levels';
+import { clampSlider } from '../audio/levels';
 import type {
   DriftDurationMinutes,
   EngineSnapshot,
   EngineState,
-  LayerLevels,
   LayerName,
   NightSessionLog,
   PlaybackMode,
   SceneId,
   SleepTimerHours,
 } from '../audio/types';
+import { loadSettings, useSettingsStore } from './settingsStore';
 
 const NOTIF_ASKED_KEY = 'owlofi.notif_permission_asked.v1';
 
 interface PlayerStoreState {
+  /** Saved settings are loaded and the first screen can be drawn. */
+  ready: boolean;
   state: EngineState;
   sceneId: SceneId;
   mode: PlaybackMode;
   currentTrackId: string | null;
   currentTrackName: string | null;
   trackSwitchCount: number;
-  levelsByScene: Record<SceneId, LayerLevels>;
   driftMinutes: DriftDurationMinutes;
   driftProgress: number;
   driftPreview: boolean;
@@ -36,7 +37,7 @@ interface PlayerStoreState {
   errorMessage: string | null;
   initialize: () => Promise<void>;
   start: (sceneId?: SceneId, mode?: PlaybackMode) => Promise<void>;
-  confirmNotificationPermissionAndStart: () => Promise<void>;
+  answerNotificationPrompt: (allow: boolean) => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
   stop: () => Promise<void>;
@@ -51,23 +52,22 @@ interface PlayerStoreState {
   applyEngineSnapshot: (snapshot: EngineSnapshot) => void;
 }
 
-function createInitialLevelsByScene(): Record<SceneId, LayerLevels> {
-  return {
-    'rain-window': { ...DEFAULT_LAYER_LEVELS },
-    'last-train': { ...DEFAULT_LAYER_LEVELS },
-    campfire: { ...DEFAULT_LAYER_LEVELS },
-    'city-2am': { ...DEFAULT_LAYER_LEVELS },
-  };
+async function rememberNotificationAsked(): Promise<void> {
+  try {
+    await Storage.setItem(NOTIF_ASKED_KEY, '1');
+  } catch {
+    // Ignore storage failure
+  }
 }
 
 export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
+  ready: false,
   state: 'idle',
   sceneId: 'rain-window',
   mode: 'chill',
   currentTrackId: null,
   currentTrackName: null,
   trackSwitchCount: 0,
-  levelsByScene: createInitialLevelsByScene(),
   driftMinutes: DEFAULT_DRIFT_MINUTES,
   driftProgress: 0,
   driftPreview: false,
@@ -79,6 +79,15 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   errorMessage: null,
 
   initialize: async () => {
+    // Android can rebuild the screen while music plays; recovering logs then
+    // would close the session that is still running.
+    if (get().ready) {
+      return;
+    }
+    await loadSettings();
+    const saved = useSettingsStore.getState();
+    audioEngine.setDriftMinutes(saved.driftMinutes);
+
     const recovered = await audioEngine.recoverSessionLogs();
     let asked = false;
     try {
@@ -86,7 +95,12 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     } catch {
       asked = false;
     }
-    set({ sessionLogs: recovered, hasAskedNotificationPermission: asked });
+    set({
+      ready: true,
+      sceneId: saved.lastSceneId ?? get().sceneId,
+      sessionLogs: recovered,
+      hasAskedNotificationPermission: asked,
+    });
   },
 
   applyEngineSnapshot: (snapshot) => {
@@ -120,41 +134,36 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     const targetScene = sceneId ?? get().sceneId;
     const targetMode = mode ?? get().mode;
     set({ sceneId: targetScene, mode: targetMode });
+    const settings = useSettingsStore.getState();
+    settings.setLastScene(targetScene);
 
+    // Sound first: the notification question never stands between tap and music.
+    const playing = audioEngine.start(
+      targetScene,
+      targetMode,
+      settings.levelsByScene[targetScene]
+    );
     if (!get().hasAskedNotificationPermission) {
       const status = await audioEngine.checkNotificationPermission();
       if (status === 'Undetermined') {
         set({ notificationPromptVisible: true });
-        return;
-      }
-      set({ hasAskedNotificationPermission: true });
-      try {
-        await Storage.setItem(NOTIF_ASKED_KEY, '1');
-      } catch {
-        // Ignore storage failure
+      } else {
+        await rememberNotificationAsked();
+        set({ hasAskedNotificationPermission: true });
       }
     }
-
-    const sceneLevels = get().levelsByScene[targetScene] ?? DEFAULT_LAYER_LEVELS;
-    await audioEngine.start(targetScene, targetMode, sceneLevels);
+    await playing;
   },
 
-  confirmNotificationPermissionAndStart: async () => {
+  answerNotificationPrompt: async (allow) => {
     set({
       notificationPromptVisible: false,
       hasAskedNotificationPermission: true,
     });
-    try {
-      await Storage.setItem(NOTIF_ASKED_KEY, '1');
-    } catch {
-      // Ignore storage failure
+    await rememberNotificationAsked();
+    if (allow) {
+      await audioEngine.requestNotificationPermission();
     }
-    // Permission may be granted or denied; playback proceeds either way
-    await audioEngine.requestNotificationPermission();
-
-    const { sceneId, mode, levelsByScene } = get();
-    const sceneLevels = levelsByScene[sceneId] ?? DEFAULT_LAYER_LEVELS;
-    await audioEngine.start(sceneId, mode, sceneLevels);
   },
 
   pause: async () => {
@@ -175,16 +184,7 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
 
   setLevel: (layer, value) => {
     const clamped = clampSlider(value);
-    const activeScene = get().sceneId;
-    set((prev) => ({
-      levelsByScene: {
-        ...prev.levelsByScene,
-        [activeScene]: {
-          ...prev.levelsByScene[activeScene],
-          [layer]: clamped,
-        },
-      },
-    }));
+    useSettingsStore.getState().setLevel(get().sceneId, layer, clamped);
     audioEngine.setLevel(layer, clamped);
   },
 
@@ -197,6 +197,7 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   },
 
   setDriftMinutes: (minutes) => {
+    useSettingsStore.getState().setDriftMinutes(minutes);
     audioEngine.setDriftMinutes(minutes);
   },
 

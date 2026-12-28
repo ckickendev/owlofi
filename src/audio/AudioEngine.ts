@@ -172,7 +172,14 @@ export class AudioEngine {
   }
 
   public async requestNotificationPermission(): Promise<PermissionStatus> {
-    return this.background.requestNotificationPermission();
+    const status = await this.background.requestNotificationPermission();
+    // Playback may already be running, so show the controls it could not show.
+    if (this.state === 'playing') {
+      await this.syncNotification('playing');
+    } else if (this.state === 'paused' || this.state === 'interrupted') {
+      await this.syncNotification('paused');
+    }
+    return status;
   }
 
   public async start(
@@ -515,8 +522,11 @@ export class AudioEngine {
     if (this.state === 'idle' || this.state === 'error') {
       return;
     }
-    const musicMissing = mode === 'chill' && !this.musicRotator;
-    if (this.mode === mode && !musicMissing) {
+    const layerMissing =
+      mode === 'chill' &&
+      this.state !== 'starting' &&
+      (!this.musicRotator || !this.padLayer);
+    if (this.mode === mode && !layerMissing) {
       return;
     }
     this.mode = mode;
@@ -553,6 +563,10 @@ export class AudioEngine {
   }
 
   private releaseLayer(layer: 'music' | 'pad'): void {
+    // Resuming after Drift has finished reports the same layers again.
+    if (layer === 'music' ? !this.musicRotator : !this.padLayer) {
+      return;
+    }
     this.drift?.detach(layer);
     if (layer === 'music') {
       this.musicRotator?.dispose();

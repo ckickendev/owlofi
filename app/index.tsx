@@ -1,411 +1,183 @@
-import { useEffect } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { DRIFT_DURATION_OPTIONS } from '../src/audio/drift';
-import { SLEEP_TIMER_OPTIONS } from '../src/audio/sleepTimer';
-import type { SleepTimerHours } from '../src/audio/types';
-import { LevelSlider } from '../src/components/LevelSlider';
-import { getSceneById } from '../src/scenes/scenes';
+import type { SceneId } from '../src/audio/types';
+import { IconButton } from '../src/components/Button';
+import { SceneWindow } from '../src/components/scenes/SceneWindow';
+import { type SceneInfo, orderScenes } from '../src/scenes/sceneInfo';
+import { isSceneReady } from '../src/scenes/scenes';
 import { usePlayerStore } from '../src/state/playerStore';
+import { isSessionOpen } from '../src/state/playerView';
+import { useSettingsStore } from '../src/state/settingsStore';
 import { strings } from '../src/strings';
-import { colors, fontSize, radius, spacing, touchTargetMin } from '../src/theme';
+import { colors, fontSize, radius, spacing } from '../src/theme';
 
-function formatClock(ms: number | null): string {
-  if (ms === null) {
-    return '-';
-  }
-  const d = new Date(ms);
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
-}
-
-function formatTimerOption(hours: SleepTimerHours): string {
-  return hours === 0 ? strings.debugPlayer.sleepTimerOff : `${hours}h`;
-}
-
-export default function DebugPlayerScreen() {
-  const state = usePlayerStore((s) => s.state);
-  const sceneId = usePlayerStore((s) => s.sceneId);
-  const currentTrackName = usePlayerStore((s) => s.currentTrackName);
-  const trackSwitchCount = usePlayerStore((s) => s.trackSwitchCount);
-  const levels = usePlayerStore((s) => s.levelsByScene[s.sceneId]);
-  const mode = usePlayerStore((s) => s.mode);
-  const driftMinutes = usePlayerStore((s) => s.driftMinutes);
-  const driftProgress = usePlayerStore((s) => s.driftProgress);
-  const driftPreview = usePlayerStore((s) => s.driftPreview);
-  const goToSleep = usePlayerStore((s) => s.goToSleep);
-  const backToMusic = usePlayerStore((s) => s.backToMusic);
-  const setDriftMinutes = usePlayerStore((s) => s.setDriftMinutes);
-  const setDriftPreview = usePlayerStore((s) => s.setDriftPreview);
-  const sleepTimerHours = usePlayerStore((s) => s.sleepTimerHours);
-  const sleepTimerEndAtMs = usePlayerStore((s) => s.sleepTimerEndAtMs);
-  const sessionLogs = usePlayerStore((s) => s.sessionLogs);
-  const notificationPromptVisible = usePlayerStore(
-    (s) => s.notificationPromptVisible
+export default function PickWindowScreen() {
+  const router = useRouter();
+  const { width, height } = useWindowDimensions();
+  const [scenes] = useState(() =>
+    orderScenes(useSettingsStore.getState().lastSceneId)
   );
-  const errorMessage = usePlayerStore((s) => s.errorMessage);
-  const initialize = usePlayerStore((s) => s.initialize);
+  const [firstVisit] = useState(
+    () => useSettingsStore.getState().lastSceneId === null
+  );
+  const playingId = usePlayerStore((s) =>
+    isSessionOpen(s.state) ? s.sceneId : null
+  );
   const start = usePlayerStore((s) => s.start);
-  const confirmNotificationPermissionAndStart = usePlayerStore(
-    (s) => s.confirmNotificationPermissionAndStart
-  );
-  const pause = usePlayerStore((s) => s.pause);
   const resume = usePlayerStore((s) => s.resume);
-  const stop = usePlayerStore((s) => s.stop);
-  const nextTrack = usePlayerStore((s) => s.nextTrack);
-  const setLevel = usePlayerStore((s) => s.setLevel);
-  const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
 
-  useEffect(() => {
-    void initialize();
-  }, [initialize]);
+  const cardWidth = Math.min(width * 0.8, 420);
+  const artHeight = Math.min(cardWidth * 1.28, height * 0.58);
 
-  const scene = getSceneById(sceneId);
-  const isPlaying = state === 'playing';
-  const isPaused = state === 'paused' || state === 'interrupted';
-  const isBusy = state === 'starting';
-  const canSkip = isPlaying && currentTrackName !== null;
-  const canChangeMode = isPlaying || isPaused;
-  const modeActionLabel =
-    mode === 'sleep'
-      ? strings.debugPlayer.backToMusic
-      : strings.debugPlayer.goToSleep;
-
-  const handlePrimaryPress = () => {
-    if (isPlaying) {
-      void pause();
-    } else if (isPaused) {
-      void resume();
+  const open = (id: SceneId) => {
+    if (id !== playingId) {
+      void start(id, 'chill');
     } else {
-      void start(sceneId, 'chill');
+      // Same window: keep its mode, so a running Drift is never undone.
+      void resume();
     }
+    router.push('/player');
   };
 
-  const primaryLabel = isPlaying
-    ? strings.debugPlayer.pause
-    : isPaused
-      ? strings.debugPlayer.resume
-      : strings.debugPlayer.play;
-
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{strings.appName}</Text>
-
-        {notificationPromptVisible ? (
-          <View style={styles.card}>
-            <Text style={styles.infoValue}>
-              {strings.notifications.explanation}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={strings.notifications.continueButton}
-              onPress={() => {
-                void confirmNotificationPermissionAndStart();
-              }}
-              style={styles.primaryButton}
-            >
-              <Text style={styles.primaryButtonText}>
-                {strings.notifications.continueButton}
-              </Text>
-            </Pressable>
-          </View>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {strings.appName}
+          </Text>
+          <IconButton
+            icon="settings"
+            label={strings.home.settings}
+            onPress={() => router.push('/settings')}
+          />
+        </View>
+        {firstVisit ? (
+          <Text style={styles.welcome}>{strings.home.welcome}</Text>
         ) : null}
-
-        <View style={styles.card}>
-          <InfoRow label={strings.debugPlayer.sceneLabel} value={scene.name} />
-          <InfoRow label={strings.debugPlayer.stateLabel} value={state} />
-          <InfoRow
-            label={strings.debugPlayer.modeLabel}
-            value={strings.debugPlayer.modes[mode]}
-          />
-          {mode === 'sleep' ? (
-            <InfoRow
-              label={strings.debugPlayer.driftLabel}
-              value={`${Math.round(driftProgress * 100)}%`}
-            />
-          ) : null}
-          <InfoRow
-            label={strings.debugPlayer.trackLabel}
-            value={currentTrackName ?? strings.debugPlayer.noTrack}
-          />
-          <InfoRow
-            label={strings.debugPlayer.switchesLabel}
-            value={String(trackSwitchCount)}
-          />
-          {sleepTimerEndAtMs !== null ? (
-            <InfoRow
-              label={strings.debugPlayer.endsAtLabel}
-              value={formatClock(sleepTimerEndAtMs)}
-            />
-          ) : null}
-          {errorMessage ? (
-            <Text style={styles.errorText}>{errorMessage}</Text>
-          ) : null}
-        </View>
-
-        <View style={styles.controlsRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={primaryLabel}
-            disabled={isBusy}
-            onPress={handlePrimaryPress}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              (pressed || isBusy) && styles.pressed,
-            ]}
-          >
-            <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={strings.debugPlayer.stop}
-            disabled={state === 'idle'}
-            onPress={() => {
-              void stop();
-            }}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              (pressed || state === 'idle') && styles.pressed,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>
-              {strings.debugPlayer.stop}
-            </Text>
-          </Pressable>
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={strings.debugPlayer.nextTrack}
-          disabled={!canSkip}
-          onPress={() => {
-            void nextTrack();
-          }}
-          style={({ pressed }) => [
-            styles.secondaryButton,
-            styles.fullWidth,
-            (pressed || !canSkip) && styles.pressed,
-          ]}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          decelerationRate="fast"
+          snapToInterval={cardWidth + spacing.md}
+          style={styles.shelf}
+          contentContainerStyle={styles.row}
         >
-          <Text style={styles.secondaryButtonText}>
-            {strings.debugPlayer.nextTrack}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={modeActionLabel}
-          disabled={!canChangeMode}
-          onPress={() => (mode === 'sleep' ? backToMusic() : goToSleep())}
-          style={({ pressed }) => [
-            styles.secondaryButton,
-            styles.fullWidth,
-            (pressed || !canChangeMode) && styles.pressed,
-          ]}
-        >
-          <Text style={styles.secondaryButtonText}>{modeActionLabel}</Text>
-        </Pressable>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            {strings.debugPlayer.driftLabel}
-          </Text>
-          <View style={styles.timerRow}>
-            {DRIFT_DURATION_OPTIONS.map((minutes) => (
-              <Chip
-                key={minutes}
-                label={`${minutes}m`}
-                accessibilityLabel={`${strings.debugPlayer.driftLabel} ${minutes}m`}
-                selected={driftMinutes === minutes}
-                onPress={() => setDriftMinutes(minutes)}
-              />
-            ))}
-            {__DEV__ ? (
-              <Chip
-                label={strings.debugPlayer.driftPreview}
-                accessibilityLabel={strings.debugPlayer.driftPreview}
-                selected={driftPreview}
-                onPress={() => setDriftPreview(!driftPreview)}
-              />
-            ) : null}
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            {strings.debugPlayer.sleepTimerLabel}
-          </Text>
-          <View style={styles.timerRow}>
-            {SLEEP_TIMER_OPTIONS.map((hours) => {
-              const label = formatTimerOption(hours);
-              return (
-                <Chip
-                  key={hours}
-                  label={label}
-                  accessibilityLabel={`${strings.debugPlayer.sleepTimerLabel} ${label}`}
-                  selected={sleepTimerHours === hours}
-                  onPress={() => setSleepTimer(hours)}
-                />
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <LevelSlider
-            label={strings.debugPlayer.layers.music}
-            value={levels.music}
-            onChange={(v) => setLevel('music', v)}
-          />
-          <LevelSlider
-            label={strings.debugPlayer.layers.pad}
-            value={levels.pad}
-            onChange={(v) => setLevel('pad', v)}
-          />
-          <LevelSlider
-            label={strings.debugPlayer.layers.ambience}
-            value={levels.ambience}
-            onChange={(v) => setLevel('ambience', v)}
-          />
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            {strings.debugPlayer.recentSessionsTitle}
-          </Text>
-          {sessionLogs.length === 0 ? (
-            <Text style={styles.infoLabel}>{strings.debugPlayer.noSessions}</Text>
-          ) : (
-            sessionLogs.slice(0, 5).map((entry) => (
-              <Text key={entry.id} style={styles.logLine}>
-                {`${formatClock(entry.startedAt)} -> ${formatClock(entry.endedAt)} | ${entry.reason ?? 'active'} | switches: ${entry.trackSwitches}`}
-              </Text>
-            ))
-          )}
-        </View>
+          {scenes.map((scene) => (
+            <SceneCard
+              key={scene.id}
+              scene={scene}
+              width={cardWidth}
+              artHeight={artHeight}
+              playing={scene.id === playingId}
+              onPress={() => open(scene.id)}
+            />
+          ))}
+        </ScrollView>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-interface ChipProps {
-  label: string;
-  accessibilityLabel: string;
-  selected: boolean;
+interface SceneCardProps {
+  scene: SceneInfo;
+  width: number;
+  artHeight: number;
+  playing: boolean;
   onPress: () => void;
 }
 
-function Chip({ label, accessibilityLabel, selected, onPress }: ChipProps) {
+function SceneCard({
+  scene,
+  width,
+  artHeight,
+  playing,
+  onPress,
+}: SceneCardProps) {
+  const ready = isSceneReady(scene.id);
+  const note = !ready
+    ? strings.home.comingSoon
+    : playing
+      ? strings.home.nowPlaying
+      : null;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected }}
+      accessibilityLabel={[scene.name, scene.caption, note]
+        .filter(Boolean)
+        .join('. ')}
+      accessibilityHint={
+        ready
+          ? playing
+            ? strings.home.openHint
+            : strings.home.playHint
+          : undefined
+      }
+      accessibilityState={{ disabled: !ready }}
+      disabled={!ready}
       onPress={onPress}
-      style={[styles.timerChip, selected && styles.timerChipActive]}
+      style={({ pressed }) => [{ width }, pressed && styles.pressed]}
     >
-      <Text
-        style={[styles.timerChipText, selected && styles.timerChipTextActive]}
-      >
-        {label}
-      </Text>
+      <SceneWindow
+        sceneId={scene.id}
+        style={[styles.art, { height: artHeight }, !ready && styles.notReady]}
+      />
+      <Text style={styles.sceneName}>{scene.name}</Text>
+      <Text style={styles.caption}>{scene.caption}</Text>
+      {note ? (
+        <Text style={[styles.note, playing && styles.notePlaying]}>{note}</Text>
+      ) : null}
     </Pressable>
   );
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.night },
-  content: { padding: spacing.lg, gap: spacing.md },
-  title: { color: colors.text, fontSize: fontSize.title, fontWeight: '600' },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: fontSize.body,
-    fontWeight: '600',
-  },
-  card: {
-    backgroundColor: colors.deep,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  infoRow: {
+  screen: { flex: 1, backgroundColor: colors.night },
+  content: { paddingBottom: spacing.lg, flexGrow: 1 },
+  header: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
   },
-  infoLabel: { color: colors.soft, fontSize: fontSize.body },
-  infoValue: {
+  title: {
     color: colors.text,
-    fontSize: fontSize.body,
-    fontWeight: '500',
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-  logLine: {
-    color: colors.soft,
-    fontSize: fontSize.body,
-    fontVariant: ['tabular-nums'],
-  },
-  errorText: { color: colors.lamp, fontSize: fontSize.body },
-  controlsRow: { flexDirection: 'row', gap: spacing.sm },
-  timerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  timerChip: {
-    minHeight: touchTargetMin,
-    minWidth: touchTargetMin,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.line,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  timerChipActive: { backgroundColor: colors.moon, borderColor: colors.moon },
-  timerChipText: { color: colors.text, fontSize: fontSize.body },
-  timerChipTextActive: { color: colors.ink, fontWeight: '600' },
-  primaryButton: {
-    flex: 1,
-    backgroundColor: colors.lamp,
-    minHeight: touchTargetMin,
-    borderRadius: radius.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  primaryButtonText: {
-    color: colors.ink,
-    fontSize: fontSize.body,
+    fontSize: fontSize.title,
     fontWeight: '600',
+    flexShrink: 1,
   },
-  secondaryButton: {
-    flex: 1,
-    backgroundColor: colors.deep,
-    borderWidth: 1,
-    borderColor: colors.line,
-    minHeight: touchTargetMin,
-    borderRadius: radius.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
+  welcome: {
+    color: colors.soft,
+    fontSize: fontSize.subtitle,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
   },
-  secondaryButtonText: {
+  shelf: { flexGrow: 0, marginVertical: 'auto' },
+  row: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.md,
+  },
+  art: { borderRadius: radius.lg },
+  notReady: { opacity: 0.55 },
+  pressed: { opacity: 0.8 },
+  sceneName: {
     color: colors.text,
-    fontSize: fontSize.body,
-    fontWeight: '500',
+    fontSize: 22,
+    fontWeight: '600',
+    marginTop: spacing.md,
   },
-  fullWidth: { flex: 0, width: '100%' },
-  pressed: { opacity: 0.65 },
+  caption: { color: colors.soft, fontSize: fontSize.body, marginTop: spacing.xs },
+  note: { color: colors.soft, fontSize: fontSize.body, marginTop: spacing.sm },
+  notePlaying: { color: colors.lamp },
 });

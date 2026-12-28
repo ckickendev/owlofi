@@ -1,0 +1,106 @@
+import Constants from 'expo-constants';
+import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button, IconButton } from '../src/components/Button';
+import { getAvailableScenes } from '../src/scenes/scenes';
+import { strings } from '../src/strings';
+import { colors, fontSize, spacing } from '../src/theme';
+
+const text = strings.settings;
+
+export default function SettingsScreen() {
+  const router = useRouter();
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.replace('/');
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <IconButton icon="back" label={text.back} onPress={goBack} />
+          <Text accessibilityRole="header" style={styles.title}>
+            {text.title}
+          </Text>
+        </View>
+
+        <Section title={text.allNight.title}>
+          <Text style={styles.body}>{text.allNight.intro}</Text>
+          {text.allNight.brands.map((brand) => (
+            <View key={brand.name}>
+              <Text style={styles.strong}>{brand.name}</Text>
+              <Text style={styles.body}>{brand.steps}</Text>
+            </View>
+          ))}
+          <Text style={styles.body}>{text.allNight.note}</Text>
+          <Button
+            kind="outline"
+            label={text.allNight.open}
+            onPress={() => void Linking.openSettings()}
+          />
+        </Section>
+
+        <Section title={text.listening.title}>
+          <Text style={styles.body}>{text.listening.body}</Text>
+        </Section>
+
+        <Section title={text.privacy.title}>
+          <Text style={styles.body}>{text.privacy.body}</Text>
+        </Section>
+
+        <Section title={text.licences.title}>
+          {getAvailableScenes().map((scene) => (
+            <View key={scene.id} style={styles.credits}>
+              <Text style={styles.strong}>{scene.name}</Text>
+              {[...scene.music, scene.pad, scene.ambience].map((file) => (
+                <Text key={file.id} style={styles.body}>
+                  {`${file.name}\n${file.source}\n${text.licences.licence}: ${file.license}`}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </Section>
+
+        <Text style={styles.body}>
+          {`${text.version} ${Constants.expoConfig?.version ?? '-'}`}
+        </Text>
+        {__DEV__ ? (
+          <Button
+            kind="outline"
+            label={text.debug}
+            onPress={() => router.push('/debug')}
+          />
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.night },
+  content: { padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.xl },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  title: {
+    color: colors.text,
+    fontSize: fontSize.title,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  section: { gap: spacing.md },
+  sectionTitle: { color: colors.text, fontSize: 20, fontWeight: '600' },
+  strong: { color: colors.text, fontSize: fontSize.body, fontWeight: '600' },
+  body: { color: colors.soft, fontSize: fontSize.body, lineHeight: 24 },
+  credits: { gap: spacing.sm },
+});

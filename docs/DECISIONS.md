@@ -45,3 +45,15 @@ Log of important technical decisions and their rationale.
 - **Pad stays loaded but silent in Chill**, so "I'm going to bed" needs no loading. Music is released at 0.7 T and pad at T, each plus one segment so the ramp has really reached zero.
 - **Mode chosen while paused** is applied on resume, and Drift then starts from the beginning.
 - **If music cannot be reloaded**, ambience keeps playing, an error is shown, and "Back to music" can be pressed again.
+
+## 2026-12-28 — Sprint 4: Interface
+
+- **Started while Gate 1 is still open**, at the owner's request.
+- **Sound first, notification question second:** The first tap now starts playback at once. The one-sentence explanation appears on the player, with `Continue` and `Not now`. Before, the question stood between the tap and the music, which broke the "one tap" goal.
+- **Windows without sound files cannot be played:** `last-train`, `campfire` and `city-2am` show placeholder art and "Music on its way" until Sprint 5 adds their files.
+- **Saved settings live in `settingsStore` with a version number:** Damaged fields go back to their default one by one, and unreadable data gives all defaults. The first screen waits for this load and for session-log recovery, so an early tap cannot be logged as a crashed session.
+- **Two-step dim screen:** After 20 seconds untouched in Sleep, only the clock and Stop remain. The first touch, even on Stop, only brightens them; the next one acts. With a screen reader on, Stop works immediately. If the sleep timer ends the night, the screen stays dark.
+- **Rain moves one native view:** The drops are drawn once and the sheet slides by exactly one tile, so nothing is redrawn. Motion stops when paused, dimmed, off screen, in the background, or when the phone asks for reduced motion.
+- **The sound sheet uses React Native's `Modal` and `PanResponder`:** Pull up or tap to open. No new dependency.
+- **Tests moved from `app/__tests__` to `src/__tests__`:** Expo Router was treating the test file as a route.
+- **Debug player moved to `/debug`:** Linked from Settings in development builds; release builds redirect to the first screen.

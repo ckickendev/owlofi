@@ -89,3 +89,17 @@ Sprint 3 code on the existing debug build, `Fast preview` on (30-minute Drift in
 | Pause for 25 s at 0.30 T, then resume | Continued at 0.31 T with no jump in gain |
 
 Not tested: a real 30-minute Drift, a full night, a real phone, and how it sounds.
+
+### 2026-12-28 — Sprint 4 interface on emulator (`emulator-5554`, NOT a real phone)
+
+| Check | Result |
+|---|---|
+| One tap on a window starts playback and opens the player | PASS (notification permission was already granted, so the question itself was not seen) |
+| Swipe up opens the sound sheet; dragging Warmth changes it to 27% | PASS |
+| Level and last window are kept after restarting the app | PASS |
+| Sleep dims after 20 s; first tap on Stop keeps playing and brightens | PASS |
+| 360 dp wide with 200% text: home, player and sheet | PASS (sheet scrolls to reach Done) |
+| End of a 60-second Drift: lamp off, eyes closed, "Only the rain now" | PASS |
+| Frames drawn in 5 s: playing / paused / in background | 308 / 0 / 0 (media session still `PLAYING` in background) |
+
+Not tested: TalkBack, reduced motion, the 30-minute locked run, a real phone.

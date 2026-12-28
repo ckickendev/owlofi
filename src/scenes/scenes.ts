@@ -1,5 +1,6 @@
 import manifestData from '../../assets/audio/manifest.json';
 import type { AudioAssetSpec, LayerName, SceneId, SceneSpec } from '../audio/types';
+import { SCENE_INFO } from './sceneInfo';
 
 interface RawManifestEntry {
   id: string;
@@ -22,15 +23,8 @@ const ASSET_MODULES: Readonly<Record<string, number>> = {
   'rain-window-ambience': require('../../assets/audio/rain-window/ambience.m4a'),
 };
 
-const SCENE_DISPLAY_NAMES: Readonly<Record<SceneId, string>> = {
-  'rain-window': 'Rain on the Window',
-  'last-train': 'Last Train',
-  campfire: 'Campfire',
-  'city-2am': 'City at 2 AM',
-};
-
 function isSceneId(value: string): value is SceneId {
-  return value in SCENE_DISPLAY_NAMES;
+  return value in SCENE_INFO;
 }
 
 function isLayerName(value: string): value is LayerName {
@@ -82,7 +76,7 @@ function loadScenesFromManifest(): Map<SceneId, SceneSpec> {
     if (bucket.music.length > 0 && bucket.pad && bucket.ambience) {
       scenes.set(sceneId, {
         id: sceneId,
-        name: SCENE_DISPLAY_NAMES[sceneId],
+        name: SCENE_INFO[sceneId].name,
         music: bucket.music,
         pad: bucket.pad,
         ambience: bucket.ambience,
@@ -101,6 +95,11 @@ export function getSceneById(id: SceneId): SceneSpec {
     throw new Error(`Scene "${id}" is not available in audio manifest.`);
   }
   return scene;
+}
+
+/** False while a window has art but no sound files yet. */
+export function isSceneReady(id: SceneId): boolean {
+  return SCENES.has(id);
 }
 
 export function getAvailableScenes(): SceneSpec[] {
