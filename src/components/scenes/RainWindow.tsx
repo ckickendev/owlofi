@@ -1,5 +1,4 @@
-import { StyleSheet } from 'react-native';
-import Svg, {
+import {
   Defs,
   Ellipse,
   G,
@@ -10,10 +9,8 @@ import Svg, {
 } from 'react-native-svg';
 import { Owl } from './Owl';
 import { Rain } from './Rain';
+import { StillLayer, type WindowProps } from './SceneLayer';
 import { createRandom } from './sceneMath';
-
-/** The middle pane of the web demo, which is already a portrait window. */
-const VIEW_BOX = '340 0 360 460';
 
 const random = createRandom(7);
 const LIGHTS = Array.from({ length: 70 }, () => ({
@@ -24,22 +21,12 @@ const LIGHTS = Array.from({ length: 70 }, () => ({
   opacity: 0.35 + random() * 0.5,
 })).filter((light) => light.x > 346 && light.x < 694);
 
-interface Props {
-  progress: number;
-  height: number;
-  moving: boolean;
-}
-
-export function RainWindow({ progress, height, moving }: Props) {
+export function RainWindow({ progress, fit, moving }: WindowProps) {
   const shade =
     progress > 0.75 ? '#6a5238' : progress > 0.4 ? '#b98850' : '#f2b36b';
   return (
     <>
-      <Svg
-        style={StyleSheet.absoluteFill}
-        viewBox={VIEW_BOX}
-        preserveAspectRatio="xMidYMax slice"
-      >
+      <StillLayer>
         <Rect width={1040} height={460} fill="#1c2644" />
         <Path
           d="M0 250h70v-60h84v40h60v-90h70v120h66v-50h92v30h70v-110h64v90h78v-50h80v70h64v-96h84v66h70v-40h88v230H0z"
@@ -60,13 +47,9 @@ export function RainWindow({ progress, height, moving }: Props) {
           d="M0 330h120v-40h90v60h130v-50h80v30h190v-46h90v60h110v-40h110v30h120v100H0z"
           fill="#0f162b"
         />
-      </Svg>
-      <Rain height={height} moving={moving} />
-      <Svg
-        style={StyleSheet.absoluteFill}
-        viewBox={VIEW_BOX}
-        preserveAspectRatio="xMidYMax slice"
-      >
+      </StillLayer>
+      <Rain height={Math.ceil(fit.top + 460 * fit.scale)} moving={moving} />
+      <StillLayer>
         <Defs>
           <RadialGradient id="glow">
             <Stop offset="0" stopColor="#f2b36b" stopOpacity={0.55} />
@@ -102,7 +85,7 @@ export function RainWindow({ progress, height, moving }: Props) {
           />
         </G>
         <Owl progress={progress} />
-      </Svg>
+      </StillLayer>
     </>
   );
 }

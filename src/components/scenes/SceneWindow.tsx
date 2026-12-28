@@ -1,10 +1,22 @@
-import { useState } from 'react';
+import { type ComponentType, useState } from 'react';
 import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import type { SceneId } from '../../audio/types';
 import { useMotionAllowed } from '../../hooks/useMotionAllowed';
-import { PlaceholderWindow } from './PlaceholderWindow';
+import { CampfireWindow } from './CampfireWindow';
+import { CityWindow } from './CityWindow';
 import { RainWindow } from './RainWindow';
-import { sceneDarkness } from './sceneMath';
+import type { WindowProps } from './SceneLayer';
+import { TrainWindow } from './TrainWindow';
+import { fitScene, sceneDarkness } from './sceneMath';
+
+const WINDOWS: Readonly<
+  Record<SceneId, ComponentType<WindowProps>>
+> = {
+  'rain-window': RainWindow,
+  'last-train': TrainWindow,
+  campfire: CampfireWindow,
+  'city-2am': CityWindow,
+};
 
 interface SceneWindowProps {
   sceneId: SceneId;
@@ -12,6 +24,7 @@ interface SceneWindowProps {
   /** Ask for motion; it still stops off screen or with reduced motion. */
   animated?: boolean;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }
 
 /** Decorative: whoever renders it must name the scene for screen readers. */
@@ -20,25 +33,30 @@ export function SceneWindow({
   progress = 0,
   animated = true,
   style,
+  testID,
 }: SceneWindowProps) {
-  const [height, setHeight] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const motionAllowed = useMotionAllowed();
+  const moving = animated && motionAllowed;
+  const Art = WINDOWS[sceneId];
   return (
     <View
+      testID={testID}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
-      onLayout={(event) => setHeight(Math.round(event.nativeEvent.layout.height))}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setSize({ width: Math.round(width), height: Math.round(height) });
+      }}
       style={[styles.window, style]}
     >
-      {height === 0 ? null : sceneId === 'rain-window' ? (
-        <RainWindow
+      {size.height === 0 ? null : (
+        <Art
           progress={progress}
-          height={height}
-          moving={animated && motionAllowed}
+          fit={fitScene(size.width, size.height)}
+          moving={moving}
         />
-      ) : (
-        <PlaceholderWindow sceneId={sceneId} />
       )}
       <View style={[styles.dark, { opacity: sceneDarkness(progress) }]} />
     </View>

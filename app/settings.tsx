@@ -66,11 +66,18 @@ export default function SettingsScreen() {
           {`${text.version} ${Constants.expoConfig?.version ?? '-'}`}
         </Text>
         {__DEV__ ? (
+          <>
           <Button
             kind="outline"
             label={text.debug}
             onPress={() => router.push('/debug')}
           />
+          <Button
+            kind="outline"
+            label={text.preview}
+            onPress={() => router.push('/scene-preview')}
+          />
+          </>
         ) : null}
       </ScrollView>
     </SafeAreaView>

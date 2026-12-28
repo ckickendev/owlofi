@@ -97,6 +97,7 @@ export const strings = {
     licences: { title: 'Sound credits', licence: 'License' },
     version: 'Version',
     debug: 'Debug player',
+    preview: 'Scene art preview',
   },
   debugPlayer: {
     sceneLabel: 'Scene',

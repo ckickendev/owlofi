@@ -129,6 +129,7 @@ function SceneCard({
     >
       <SceneWindow
         sceneId={scene.id}
+        animated={ready}
         style={[styles.art, { height: artHeight }, !ready && styles.notReady]}
       />
       <Text style={styles.sceneName}>{scene.name}</Text>

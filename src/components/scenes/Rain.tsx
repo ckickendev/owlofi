@@ -1,15 +1,8 @@
-import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { createRandom } from './sceneMath';
+import { useLoop } from './useLoop';
 
 const FALL_MS = 2600;
 /** The wind carries a drop this far sideways per tile fallen. */
@@ -22,22 +15,7 @@ const DROPS_PER_TILE = 44;
  * Only a native view moves; the drawing itself is never repainted.
  */
 export function Rain({ height, moving }: { height: number; moving: boolean }) {
-  const fall = useSharedValue(0);
-
-  useEffect(() => {
-    if (moving) {
-      fall.set(0);
-      fall.set(
-        withRepeat(
-          withTiming(1, { duration: FALL_MS, easing: Easing.linear }),
-          -1
-        )
-      );
-    } else {
-      cancelAnimation(fall);
-    }
-    return () => cancelAnimation(fall);
-  }, [fall, moving]);
+  const fall = useLoop(FALL_MS, moving);
 
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [

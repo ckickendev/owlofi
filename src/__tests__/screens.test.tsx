@@ -5,6 +5,8 @@ import PlayerScreen from '../../app/player';
 import SettingsScreen from '../../app/settings';
 import { audioEngine } from '../audio/AudioEngine';
 import { IDLE_DIM_MS } from '../hooks/useIdleDim';
+import { SceneWindow } from '../components/scenes/SceneWindow';
+import { SCENE_IDS } from '../scenes/sceneInfo';
 import { usePlayerStore } from '../state/playerStore';
 import { createDefaultSettings } from '../state/savedSettings';
 import { useSettingsStore } from '../state/settingsStore';
@@ -31,6 +33,7 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedStyle: () => ({}),
     useSharedValue: () => ({ get: () => 0, set: jest.fn() }),
     withRepeat: jest.fn(),
+    withSequence: jest.fn(),
     withTiming: jest.fn(),
   };
 });
@@ -193,6 +196,19 @@ describe('screens', () => {
     );
     await fireEvent.press(getByRole('radio', { name: /2 hours/ }));
     expect(audioEngine.setSleepTimer).toHaveBeenCalledWith(2);
+  });
+
+  it.each(SCENE_IDS)('draws %s awake and at the end of Drift', async (id) => {
+    for (const progress of [0, 1]) {
+      const { getByTestId } = await show(
+        <SceneWindow sceneId={id} progress={progress} testID="art" />
+      );
+      const art = getByTestId('art', { includeHiddenElements: true });
+      await fireEvent(art, 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 460 } },
+      });
+      expect(art.children.length).toBeGreaterThan(1);
+    }
   });
 
   it('shows battery help, privacy and sound credits', async () => {

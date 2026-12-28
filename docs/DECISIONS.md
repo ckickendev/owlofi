@@ -57,3 +57,11 @@ Log of important technical decisions and their rationale.
 - **The sound sheet uses React Native's `Modal` and `PanResponder`:** Pull up or tap to open. No new dependency.
 - **Tests moved from `app/__tests__` to `src/__tests__`:** Expo Router was treating the test file as a route.
 - **Debug player moved to `/debug`:** Linked from Settings in development builds; release builds redirect to the first screen.
+
+## 2026-12-28 — Sprint 5: Art for the other three windows
+
+- **Drawn before the music arrives**, at the owner's request. The windows still cannot be played: their cards keep "Music on its way" and stay still until the audio files are added.
+- **Moving parts are small native views over still SVG layers** (`SceneLayer.tsx`), as with the rain. The train landscape and the city clouds slide by exactly one tile. The flames only change size, and the embers are plain views.
+- **`useLoop` drives all scene motion:** It continues from where it stopped, so pausing never makes a scene jump.
+- **Each scene shows Drift in its own way:** Farm lights and city windows go out one by one, and the fire burns down but never quite out.
+- **Scene art preview is for development only** (`/scene-preview`, linked from Settings); release builds redirect to the first screen.
