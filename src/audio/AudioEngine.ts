@@ -15,7 +15,7 @@ import {
   NativeBackgroundSession,
   type RouteChangeEvent,
 } from './backgroundSession';
-import { LoopingLayer, rampParamSmoothly } from './layers';
+import { LoopingLayer, holdParam, rampParamSmoothly } from './layers';
 import {
   DEFAULT_LAYER_LEVELS,
   SCENE_SWITCH_FADE_IN_SEC,
@@ -575,33 +575,32 @@ export class AudioEngine {
 
     const gainParam = this.timerGain.gain;
     const nowCtx = this.context.currentTime;
-    gainParam.cancelScheduledValues(nowCtx);
-    gainParam.setValueAtTime(1.0, nowCtx);
-    if (sched.fadeStartTime > nowCtx) {
-      gainParam.setValueAtTime(1.0, sched.fadeStartTime);
-    }
-    gainParam.linearRampToValueAtTime(0.0, sched.stopTime);
+    rampParamSmoothly(gainParam, 1.0, nowCtx, SLIDER_RAMP_SEC);
+    const fadeStart = Math.max(sched.fadeStartTime, nowCtx + SLIDER_RAMP_SEC);
+    const stopTime = Math.max(sched.stopTime, fadeStart);
+    gainParam.setValueAtTime(1.0, fadeStart);
+    gainParam.linearRampToValueAtTime(0.0, stopTime);
 
     const opId = this.operationId;
-    this.sleepTimerHandle = this.clock.scheduleAt(sched.stopTime, () => {
+    this.sleepTimerHandle = this.clock.scheduleAt(stopTime, () => {
       if (this.isStale(opId) || this.sleepTimerEndAtMs === null) {
         return;
       }
-      if (isSleepTimerExpired(this.sleepTimerEndAtMs, this.now())) {
-        void this.stopInternal('timer', true);
-      } else {
-        this.scheduleSleepTimer();
-      }
+      // The fade has reached silence, so stop even if the wall clock lags the
+      // audio clock slightly. Re-arming here would bring the sound back.
+      void this.stopInternal('timer', true);
     });
   }
 
+  /**
+   * Cancels the pending timer and freezes the timer gain where it is. It must
+   * never raise the gain: callers may run while the final fade is near silence.
+   */
   private cancelSleepTimerSchedule(): void {
     this.sleepTimerHandle?.cancel();
     this.sleepTimerHandle = null;
     if (this.context && this.timerGain) {
-      const nowCtx = this.context.currentTime;
-      this.timerGain.gain.cancelScheduledValues(nowCtx);
-      this.timerGain.gain.setValueAtTime(1.0, nowCtx);
+      holdParam(this.timerGain.gain, this.context.currentTime);
     }
   }
 

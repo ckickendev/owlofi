@@ -9,18 +9,24 @@ import type {
 import { SLIDER_RAMP_SEC } from './levels';
 import type { AudioAssetSpec } from './types';
 
+/** Cancels future automation and keeps the param at its current value. */
+export function holdParam(param: AudioParam, now: number): void {
+  if (typeof param.cancelAndHoldAtTime === 'function') {
+    param.cancelAndHoldAtTime(now);
+  } else {
+    const current = param.value;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(current, now);
+  }
+}
+
 export function rampParamSmoothly(
   param: AudioParam,
   targetValue: number,
   now: number,
   rampSec: number
 ): void {
-  if (typeof param.cancelAndHoldAtTime === 'function') {
-    param.cancelAndHoldAtTime(now);
-  } else {
-    param.cancelScheduledValues(now);
-    param.setValueAtTime(param.value, now);
-  }
+  holdParam(param, now);
   if (rampSec <= 0) {
     param.setValueAtTime(targetValue, now);
   } else {
