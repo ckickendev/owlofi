@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DRIFT_DURATION_OPTIONS } from '../src/audio/drift';
 import { SLEEP_TIMER_OPTIONS } from '../src/audio/sleepTimer';
 import type { SleepTimerHours } from '../src/audio/types';
 import { LevelSlider } from '../src/components/LevelSlider';
@@ -29,6 +30,14 @@ export default function DebugPlayerScreen() {
   const currentTrackName = usePlayerStore((s) => s.currentTrackName);
   const trackSwitchCount = usePlayerStore((s) => s.trackSwitchCount);
   const levels = usePlayerStore((s) => s.levelsByScene[s.sceneId]);
+  const mode = usePlayerStore((s) => s.mode);
+  const driftMinutes = usePlayerStore((s) => s.driftMinutes);
+  const driftProgress = usePlayerStore((s) => s.driftProgress);
+  const driftPreview = usePlayerStore((s) => s.driftPreview);
+  const goToSleep = usePlayerStore((s) => s.goToSleep);
+  const backToMusic = usePlayerStore((s) => s.backToMusic);
+  const setDriftMinutes = usePlayerStore((s) => s.setDriftMinutes);
+  const setDriftPreview = usePlayerStore((s) => s.setDriftPreview);
   const sleepTimerHours = usePlayerStore((s) => s.sleepTimerHours);
   const sleepTimerEndAtMs = usePlayerStore((s) => s.sleepTimerEndAtMs);
   const sessionLogs = usePlayerStore((s) => s.sessionLogs);
@@ -56,6 +65,12 @@ export default function DebugPlayerScreen() {
   const isPlaying = state === 'playing';
   const isPaused = state === 'paused' || state === 'interrupted';
   const isBusy = state === 'starting';
+  const canSkip = isPlaying && currentTrackName !== null;
+  const canChangeMode = isPlaying || isPaused;
+  const modeActionLabel =
+    mode === 'sleep'
+      ? strings.debugPlayer.backToMusic
+      : strings.debugPlayer.goToSleep;
 
   const handlePrimaryPress = () => {
     if (isPlaying) {
@@ -101,6 +116,16 @@ export default function DebugPlayerScreen() {
         <View style={styles.card}>
           <InfoRow label={strings.debugPlayer.sceneLabel} value={scene.name} />
           <InfoRow label={strings.debugPlayer.stateLabel} value={state} />
+          <InfoRow
+            label={strings.debugPlayer.modeLabel}
+            value={strings.debugPlayer.modes[mode]}
+          />
+          {mode === 'sleep' ? (
+            <InfoRow
+              label={strings.debugPlayer.driftLabel}
+              value={`${Math.round(driftProgress * 100)}%`}
+            />
+          ) : null}
           <InfoRow
             label={strings.debugPlayer.trackLabel}
             value={currentTrackName ?? strings.debugPlayer.noTrack}
@@ -155,14 +180,14 @@ export default function DebugPlayerScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={strings.debugPlayer.nextTrack}
-          disabled={!isPlaying}
+          disabled={!canSkip}
           onPress={() => {
             void nextTrack();
           }}
           style={({ pressed }) => [
             styles.secondaryButton,
             styles.fullWidth,
-            (pressed || !isPlaying) && styles.pressed,
+            (pressed || !canSkip) && styles.pressed,
           ]}
         >
           <Text style={styles.secondaryButtonText}>
@@ -170,31 +195,60 @@ export default function DebugPlayerScreen() {
           </Text>
         </Pressable>
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={modeActionLabel}
+          disabled={!canChangeMode}
+          onPress={() => (mode === 'sleep' ? backToMusic() : goToSleep())}
+          style={({ pressed }) => [
+            styles.secondaryButton,
+            styles.fullWidth,
+            (pressed || !canChangeMode) && styles.pressed,
+          ]}
+        >
+          <Text style={styles.secondaryButtonText}>{modeActionLabel}</Text>
+        </Pressable>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            {strings.debugPlayer.driftLabel}
+          </Text>
+          <View style={styles.timerRow}>
+            {DRIFT_DURATION_OPTIONS.map((minutes) => (
+              <Chip
+                key={minutes}
+                label={`${minutes}m`}
+                accessibilityLabel={`${strings.debugPlayer.driftLabel} ${minutes}m`}
+                selected={driftMinutes === minutes}
+                onPress={() => setDriftMinutes(minutes)}
+              />
+            ))}
+            {__DEV__ ? (
+              <Chip
+                label={strings.debugPlayer.driftPreview}
+                accessibilityLabel={strings.debugPlayer.driftPreview}
+                selected={driftPreview}
+                onPress={() => setDriftPreview(!driftPreview)}
+              />
+            ) : null}
+          </View>
+        </View>
+
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             {strings.debugPlayer.sleepTimerLabel}
           </Text>
           <View style={styles.timerRow}>
             {SLEEP_TIMER_OPTIONS.map((hours) => {
-              const selected = sleepTimerHours === hours;
               const label = formatTimerOption(hours);
               return (
-                <Pressable
+                <Chip
                   key={hours}
-                  accessibilityRole="button"
+                  label={label}
                   accessibilityLabel={`${strings.debugPlayer.sleepTimerLabel} ${label}`}
+                  selected={sleepTimerHours === hours}
                   onPress={() => setSleepTimer(hours)}
-                  style={[styles.timerChip, selected && styles.timerChipActive]}
-                >
-                  <Text
-                    style={[
-                      styles.timerChipText,
-                      selected && styles.timerChipTextActive,
-                    ]}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
+                />
               );
             })}
           </View>
@@ -234,6 +288,31 @@ export default function DebugPlayerScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+interface ChipProps {
+  label: string;
+  accessibilityLabel: string;
+  selected: boolean;
+  onPress: () => void;
+}
+
+function Chip({ label, accessibilityLabel, selected, onPress }: ChipProps) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.timerChip, selected && styles.timerChipActive]}
+    >
+      <Text
+        style={[styles.timerChipText, selected && styles.timerChipTextActive]}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 

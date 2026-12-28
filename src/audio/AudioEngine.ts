@@ -9,6 +9,8 @@ import {
   AudioContextClock,
   type AudioTimerHandle,
 } from './audioClock';
+import { DEFAULT_DRIFT_MINUTES } from './drift';
+import { DriftController } from './driftController';
 import {
   type BackgroundSessionController,
   type InterruptionEvent,
@@ -35,6 +37,7 @@ import {
 } from './sleepTimer';
 import { TrackRotator } from './trackRotation';
 import type {
+  DriftDurationMinutes,
   EngineSnapshot,
   EngineState,
   LayerLevels,
@@ -46,6 +49,9 @@ import type {
   SessionEndReason,
   SleepTimerHours,
 } from './types';
+
+/** Development only: a 30-minute Drift plays in 60 seconds. */
+export const DRIFT_PREVIEW_SPEED = 30;
 
 export type EngineListener = (snapshot: EngineSnapshot) => void;
 
@@ -85,11 +91,15 @@ export class AudioEngine {
   private musicRotator: TrackRotator | null = null;
   private padLayer: LoopingLayer | null = null;
   private ambienceLayer: LoopingLayer | null = null;
+  private drift: DriftController | null = null;
 
   private state: EngineState = 'idle';
   private sceneId: SceneId | null = null;
-  private activeSceneName = '';
+  private activeScene: SceneSpec | null = null;
   private mode: PlaybackMode = 'chill';
+  private driftMinutes: DriftDurationMinutes = DEFAULT_DRIFT_MINUTES;
+  private driftPreview = false;
+  private modeChangePending = false;
   private currentTrackId: string | null = null;
   private currentTrackName: string | null = null;
   private trackSwitchCount = 0;
@@ -130,6 +140,12 @@ export class AudioEngine {
       currentTrackName: this.currentTrackName,
       trackSwitchCount: this.trackSwitchCount,
       levels: { ...this.levels },
+      driftMinutes: this.driftMinutes,
+      driftProgress:
+        this.mode === 'sleep' && !this.modeChangePending
+          ? (this.drift?.getProgress() ?? 0)
+          : 0,
+      driftPreview: this.driftPreview,
       sleepTimerHours: this.sleepTimerHours,
       sleepTimerEndAtMs: this.sleepTimerEndAtMs,
       errorMessage: this.errorMessage,
@@ -168,9 +184,7 @@ export class AudioEngine {
       this.sceneId === sceneId &&
       (this.state === 'starting' || this.state === 'playing')
     ) {
-      this.mode = mode;
-      this.emit();
-      void this.syncNotification('playing');
+      this.changeMode(mode);
       return;
     }
 
@@ -189,6 +203,7 @@ export class AudioEngine {
     this.userStoppedDuringInterruption = false;
     this.sceneId = sceneId;
     this.mode = mode;
+    this.modeChangePending = false;
     this.currentTrackId = null;
     this.currentTrackName = null;
     this.trackSwitchCount = 0;
@@ -218,7 +233,7 @@ export class AudioEngine {
 
     try {
       const scene = this.resolveScene(sceneId);
-      this.activeSceneName = scene.name;
+      this.activeScene = scene;
 
       await this.background.activateSession();
       if (context.state === 'suspended') {
@@ -247,7 +262,7 @@ export class AudioEngine {
         context,
         masterGain,
         sliderToGain('pad', this.levels.pad),
-        1.0
+        0
       );
       const ambienceLayer = new LoopingLayer(
         context,
@@ -255,31 +270,13 @@ export class AudioEngine {
         sliderToGain('ambience', this.levels.ambience),
         1.0
       );
-      const musicRotator = new TrackRotator({
+      const musicRotator = this.createMusicRotator(
         context,
         clock,
-        destination: masterGain,
-        tracks: scene.music,
-        initialUserGain: sliderToGain('music', this.levels.music),
-        initialDriftGain: 1.0,
-        rng: this.rng,
-        onTrackChange: (spec) => {
-          if (this.isStale(opId)) {
-            return;
-          }
-          if (this.currentTrackId !== null && this.currentTrackId !== spec.id) {
-            this.trackSwitchCount += 1;
-            console.info(
-              `[Owlofi] trackSwitch #${this.trackSwitchCount}: ${spec.id} (${spec.name})`
-            );
-          } else {
-            console.info(`[Owlofi] trackStart: ${spec.id} (${spec.name})`);
-          }
-          this.currentTrackId = spec.id;
-          this.currentTrackName = spec.name;
-          this.emit();
-        },
-      });
+        masterGain,
+        scene,
+        1.0
+      );
 
       this.padLayer = padLayer;
       this.ambienceLayer = ambienceLayer;
@@ -300,6 +297,19 @@ export class AudioEngine {
       rampParamSmoothly(masterGain.gain, 1.0, context.currentTime, fadeInSec);
       this.state = 'playing';
 
+      const drift = new DriftController({
+        clock,
+        onLayerSilent: (layer) => this.releaseLayer(layer),
+        onProgress: () => this.emit(),
+      });
+      this.drift = drift;
+      drift.attach('music', musicRotator.driftGain.gain);
+      drift.attach('pad', padLayer.driftGain.gain);
+      drift.attach('ambience', ambienceLayer.driftGain.gain);
+      if (this.mode === 'sleep') {
+        drift.startDrift(this.getDriftDurationSec());
+      }
+
       if (this.sleepTimerHours > 0) {
         this.sleepTimerEndAtMs = createSleepTimerEndAt(
           this.now(),
@@ -312,7 +322,7 @@ export class AudioEngine {
 
       await this.logger.startSession(
         sceneId,
-        mode,
+        this.mode,
         () => this.trackSwitchCount,
         clock
       );
@@ -352,6 +362,7 @@ export class AudioEngine {
     this.wasPlayingBeforeInterruption = false;
     this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
+    this.drift?.pause();
     this.musicRotator?.pause();
     await this.fadeMasterAndWait(0, this.stopFadeSec);
     if (this.isStale(opId) || !this.context) {
@@ -402,6 +413,11 @@ export class AudioEngine {
     );
     this.musicRotator?.resume();
     this.state = 'playing';
+    if (this.modeChangePending) {
+      this.applyMode();
+    } else {
+      this.drift?.resume();
+    }
     this.scheduleSleepTimer();
     this.logger.startHeartbeat(this.clock);
     await this.syncNotification('playing');
@@ -467,6 +483,184 @@ export class AudioEngine {
     this.emit();
   }
 
+  /** Drifts from music to ambience without interrupting the sound. */
+  public goToSleep(minutes: DriftDurationMinutes = this.driftMinutes): void {
+    this.setDriftMinutes(minutes);
+    this.changeMode('sleep');
+  }
+
+  /** Returns to Chill, reloading the music if Drift already released it. */
+  public backToMusic(): void {
+    this.changeMode('chill');
+  }
+
+  public setDriftMinutes(minutes: DriftDurationMinutes): void {
+    this.driftMinutes = minutes;
+    this.drift?.setDuration(this.getDriftDurationSec());
+    this.emit();
+  }
+
+  public setDriftPreview(enabled: boolean): void {
+    this.driftPreview = enabled;
+    this.drift?.setDuration(this.getDriftDurationSec());
+    this.emit();
+  }
+
+  private getDriftDurationSec(): number {
+    const speed = this.driftPreview ? DRIFT_PREVIEW_SPEED : 1;
+    return (this.driftMinutes * 60) / speed;
+  }
+
+  private changeMode(mode: PlaybackMode): void {
+    if (this.state === 'idle' || this.state === 'error') {
+      return;
+    }
+    const musicMissing = mode === 'chill' && !this.musicRotator;
+    if (this.mode === mode && !musicMissing) {
+      return;
+    }
+    this.mode = mode;
+    // While starting there is no drift yet; start() applies the latest mode.
+    if (this.state !== 'starting' && this.drift) {
+      if (this.state === 'playing' && !this.drift.isPaused) {
+        this.applyMode();
+      } else {
+        this.modeChangePending = true;
+      }
+    }
+    void this.syncNotification(
+      this.state === 'paused' || this.state === 'interrupted'
+        ? 'paused'
+        : 'playing'
+    );
+    this.emit();
+  }
+
+  private applyMode(): void {
+    this.modeChangePending = false;
+    if (this.mode === 'sleep') {
+      this.drift?.startDrift(this.getDriftDurationSec());
+      return;
+    }
+    this.errorMessage = null;
+    this.drift?.returnToChill();
+    if (!this.musicRotator) {
+      void this.reloadMusic();
+    }
+    if (!this.padLayer) {
+      void this.reloadPad();
+    }
+  }
+
+  private releaseLayer(layer: 'music' | 'pad'): void {
+    this.drift?.detach(layer);
+    if (layer === 'music') {
+      this.musicRotator?.dispose();
+      this.musicRotator = null;
+      this.currentTrackId = null;
+      this.currentTrackName = null;
+    } else {
+      this.padLayer?.dispose();
+      this.padLayer = null;
+    }
+    console.info(`[Owlofi] drift: released ${layer}`);
+    this.emit();
+  }
+
+  private async reloadMusic(): Promise<void> {
+    if (!this.context || !this.clock || !this.masterGain || !this.activeScene) {
+      return;
+    }
+    const rotator = this.createMusicRotator(
+      this.context,
+      this.clock,
+      this.masterGain,
+      this.activeScene,
+      0
+    );
+    this.musicRotator = rotator;
+    try {
+      await rotator.start();
+      if (this.musicRotator === rotator) {
+        this.drift?.attach('music', rotator.driftGain.gain);
+      }
+    } catch (error) {
+      rotator.dispose();
+      if (this.musicRotator === rotator) {
+        // Ambience keeps playing; "Back to music" can be pressed again.
+        this.musicRotator = null;
+        this.reportReloadError('music', error);
+      }
+    }
+  }
+
+  private async reloadPad(): Promise<void> {
+    if (!this.context || !this.masterGain || !this.activeScene) {
+      return;
+    }
+    const layer = new LoopingLayer(
+      this.context,
+      this.masterGain,
+      sliderToGain('pad', this.levels.pad),
+      0
+    );
+    this.padLayer = layer;
+    try {
+      await layer.loadAndStart(this.activeScene.pad);
+      if (this.padLayer === layer) {
+        this.drift?.attach('pad', layer.driftGain.gain);
+      }
+    } catch (error) {
+      layer.dispose();
+      if (this.padLayer === layer) {
+        this.padLayer = null;
+        this.reportReloadError('pad', error);
+      }
+    }
+  }
+
+  private reportReloadError(layer: LayerName, error: unknown): void {
+    const detail = error instanceof Error ? error.message : 'unknown error';
+    this.errorMessage = `Could not reload ${layer}: ${detail}`;
+    console.warn(`[Owlofi] ${this.errorMessage}`);
+    this.emit();
+  }
+
+  private createMusicRotator(
+    context: AudioContext,
+    clock: AudioClock,
+    destination: GainNode,
+    scene: SceneSpec,
+    initialDriftGain: number
+  ): TrackRotator {
+    const opId = this.operationId;
+    return new TrackRotator({
+      context,
+      clock,
+      destination,
+      tracks: scene.music,
+      initialUserGain: sliderToGain('music', this.levels.music),
+      initialDriftGain,
+      rng: this.rng,
+      onTrackChange: (spec) => {
+        if (this.isStale(opId)) {
+          return;
+        }
+        if (this.currentTrackId !== null && this.currentTrackId !== spec.id) {
+          this.trackSwitchCount += 1;
+          console.info(
+            `[Owlofi] trackSwitch #${this.trackSwitchCount}: ${spec.id} (${spec.name})`
+          );
+        } else {
+          console.info(`[Owlofi] trackStart: ${spec.id} (${spec.name})`);
+        }
+        this.currentTrackId = spec.id;
+        this.currentTrackName = spec.name;
+        this.emit();
+      },
+    });
+  }
+
   private attachBackgroundHandlers(): void {
     this.background.attach({
       onPlay: () => {
@@ -496,6 +690,7 @@ export class AudioEngine {
       this.userStoppedDuringInterruption = false;
       this.logger.stopHeartbeat();
       this.cancelSleepTimerSchedule();
+      this.drift?.pause();
       this.musicRotator?.pause();
       this.clock?.cancelAll();
       if (this.context && this.context.state === 'running') {
@@ -533,6 +728,7 @@ export class AudioEngine {
 
     this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
+    this.drift?.pause();
     this.musicRotator?.pause();
     this.clock?.cancelAll();
     if (this.context && this.masterGain) {
@@ -644,11 +840,11 @@ export class AudioEngine {
   }
 
   private async syncNotification(state: 'playing' | 'paused'): Promise<void> {
-    if (!this.activeSceneName) {
+    if (!this.activeScene) {
       return;
     }
     await this.background.showNotification({
-      sceneName: this.activeSceneName,
+      sceneName: this.activeScene.name,
       mode: this.mode,
       state,
     });
@@ -684,6 +880,9 @@ export class AudioEngine {
   private async teardownGraph(): Promise<void> {
     this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
+    this.modeChangePending = false;
+    this.drift?.dispose();
+    this.drift = null;
     this.musicRotator?.dispose();
     this.musicRotator = null;
     this.padLayer?.dispose();

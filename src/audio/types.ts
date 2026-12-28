@@ -67,6 +67,10 @@ export interface EngineSnapshot {
   currentTrackName: string | null;
   trackSwitchCount: number;
   levels: LayerLevels;
+  driftMinutes: DriftDurationMinutes;
+  /** 0 in Chill, then 0..1 while sleeping; stays at 1 once only ambience is left. */
+  driftProgress: number;
+  driftPreview: boolean;
   sleepTimerHours: SleepTimerHours;
   sleepTimerEndAtMs: number | null;
   errorMessage: string | null;

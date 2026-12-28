@@ -76,3 +76,16 @@ mWakefulness=0
 12-27 20:02:40.954 I/ReactNativeJS(11293): [Owlofi] heartbeat: switches=12 at=2026-12-27T13:02:40.946Z
 12-27 20:03:08.364 I/ReactNativeJS(11293): [Owlofi] trackSwitch #13: rain-window-music-2 (Late Rhodes (Placeholder 2))
 ```
+
+### 2026-12-28 — Sprint 3 Drift on emulator (`emulator-5554`, NOT a real phone, nobody listened)
+
+Sprint 3 code on the existing debug build, `Fast preview` on (30-minute Drift in 60 s). Gain values were read back from the native `AudioParam` with a temporary log, since removed.
+
+| Check | Result |
+|---|---|
+| Gains against the `PROJECT.md` table | At 0.396 T: music 0.700, pad 0.600, ambience 1.000. At 0.701 T: 0.000, 0.999, 0.900. At T: pad 0.000, ambience 0.800. |
+| Screen locked mid-Drift (`mWakefulness=Asleep`) | Drift finished, music released at 0.72 T, pad released after T, media session still `PLAYING` |
+| `Back to music` after music was released | Track restarted, then a second Drift ran normally |
+| Pause for 25 s at 0.30 T, then resume | Continued at 0.31 T with no jump in gain |
+
+Not tested: a real 30-minute Drift, a full night, a real phone, and how it sounds.

@@ -26,3 +26,12 @@ See full step-by-step instructions and `adb` commands in `docs/OVERNIGHT-TEST.md
 - [ ] 1-hour sleep timer: fades smoothly over final 60s, dismisses media notification, returns to `idle`, logs reason `timer`.
 - [ ] Swipe Owlofi away from Recents: stops completely with no lingering foreground service.
 - [ ] **GATE 1:** Two consecutive nights, each at least 7 hours on a real Android phone, without stopping unexpectedly. Record both nights in `docs/TEST-LOG.md`.
+
+## Sprint 3: Chill, Sleep and Drift
+
+- [ ] Turn on `Fast preview`, press Play, then `I'm going to bed`: over 60 seconds you hear music, then pad, then only rain, in that order.
+- [ ] After the music is gone, press `Back to music`: it fades in over about 5 seconds without a click.
+- [ ] Turn `Fast preview` off and run a real 30-minute Drift with the screen locked: nothing startles you.
+- [ ] Pause during Drift, wait 10 minutes, resume: it continues from the same place with no jump.
+- [ ] Listen for at least 30 minutes, then press Pause and Stop: both fade out softly over about 1 second.
+- [ ] One full night in Sleep mode: the rain is still playing in the morning.

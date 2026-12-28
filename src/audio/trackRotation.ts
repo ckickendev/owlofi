@@ -268,7 +268,7 @@ export class TrackRotator {
   }
 
   private planNextRotation(fromCtxTime: number, trackDurationSec: number): void {
-    if (this.disposed || this.paused || this.tracks.length <= 1) {
+    if (this.disposed || this.tracks.length <= 1) {
       return;
     }
     this.clearTimers();
@@ -278,6 +278,9 @@ export class TrackRotator {
       trackDurationSec - CROSSFADE_SEC
     );
     this.plannedFadeStartCtxTime = fromCtxTime + transitionOffsetSec;
+    if (this.paused) {
+      return; // resume() re-arms from plannedFadeStartCtxTime
+    }
 
     const preloadCtxTime = Math.max(
       this.context.currentTime,

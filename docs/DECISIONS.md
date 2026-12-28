@@ -35,3 +35,13 @@ Log of important technical decisions and their rationale.
 
 - **The timer gain is never raised while stopping:** Cancelling the sleep timer used to reset `timerGain` to `1.0`, so sound could return just as the 60-second fade reached silence. Cancelling now holds the current gain. Only (re)scheduling a timer or turning it off ramps the gain back up.
 - **The audio clock decides when the timer ends:** When the scheduled stop time arrives, playback always stops, even if the wall clock is slightly behind the audio clock. `endAt` in wall-clock time is still used to reschedule after a pause or interruption. Covered by `src/audio/__tests__/sleepTimerFade.test.ts`.
+
+## 2026-12-28 — Sprint 3: Chill, Sleep and Drift
+
+- **Started before Gate 1 passed:** The owner asked to continue with Sprint 3. Gate 1 (two nights on a real phone) is still open and is not replaced by any result below.
+- **Drift is 64 short linear ramps per layer, not a value curve:** In `react-native-audio-api` 1.0.3 a cancelled curve that already started stays in the JS-side queue and blocks new events until its original end, which would break "Back to music". The native queue also silently drops events past 256 per param, so 64 segments leaves a wide margin.
+- **Ramps are anchored at `now`:** `linearRampToValueAtTime` starts from the end of the previous event, even if that was hours ago, so a 1-second fade after a long session was almost an instant cut. This also affected Sprint 1-2 (pause, stop, sliders). `rampParamSmoothly` now places a `setTargetAtTime` with a huge time constant at `now`; it does not move the value but gives the ramp the live value as its origin.
+- **Progress is the source of truth (`src/audio/driftController.ts`):** The controller stores progress 0..1 and the clock time it was measured at. Pause, interruption and headphone unplug freeze it. Changing the duration keeps the progress and changes only the speed of the rest. Every (re)schedule glides from the current level onto the curve over 5 seconds.
+- **Pad stays loaded but silent in Chill**, so "I'm going to bed" needs no loading. Music is released at 0.7 T and pad at T, each plus one segment so the ramp has really reached zero.
+- **Mode chosen while paused** is applied on resume, and Drift then starts from the beginning.
+- **If music cannot be reloaded**, ambience keeps playing, an error is shown, and "Back to music" can be pressed again.

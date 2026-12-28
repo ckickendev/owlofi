@@ -1,8 +1,10 @@
 import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { audioEngine } from '../audio/AudioEngine';
+import { DEFAULT_DRIFT_MINUTES } from '../audio/drift';
 import { DEFAULT_LAYER_LEVELS, clampSlider } from '../audio/levels';
 import type {
+  DriftDurationMinutes,
   EngineSnapshot,
   EngineState,
   LayerLevels,
@@ -23,6 +25,9 @@ interface PlayerStoreState {
   currentTrackName: string | null;
   trackSwitchCount: number;
   levelsByScene: Record<SceneId, LayerLevels>;
+  driftMinutes: DriftDurationMinutes;
+  driftProgress: number;
+  driftPreview: boolean;
   sleepTimerHours: SleepTimerHours;
   sleepTimerEndAtMs: number | null;
   sessionLogs: NightSessionLog[];
@@ -37,6 +42,10 @@ interface PlayerStoreState {
   stop: () => Promise<void>;
   nextTrack: () => Promise<void>;
   setLevel: (layer: LayerName, value: number) => void;
+  goToSleep: (minutes?: DriftDurationMinutes) => void;
+  backToMusic: () => void;
+  setDriftMinutes: (minutes: DriftDurationMinutes) => void;
+  setDriftPreview: (enabled: boolean) => void;
   setSleepTimer: (hours: SleepTimerHours) => void;
   refreshSessionLogs: () => Promise<void>;
   applyEngineSnapshot: (snapshot: EngineSnapshot) => void;
@@ -59,6 +68,9 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   currentTrackName: null,
   trackSwitchCount: 0,
   levelsByScene: createInitialLevelsByScene(),
+  driftMinutes: DEFAULT_DRIFT_MINUTES,
+  driftProgress: 0,
+  driftPreview: false,
   sleepTimerHours: 0,
   sleepTimerEndAtMs: null,
   sessionLogs: [],
@@ -78,6 +90,10 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   },
 
   applyEngineSnapshot: (snapshot) => {
+    const before = get();
+    const logChanged =
+      snapshot.state !== before.state ||
+      snapshot.trackSwitchCount !== before.trackSwitchCount;
     set((prev) => ({
       state: snapshot.state,
       sceneId: snapshot.sceneId ?? prev.sceneId,
@@ -85,11 +101,17 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       currentTrackId: snapshot.currentTrackId,
       currentTrackName: snapshot.currentTrackName,
       trackSwitchCount: snapshot.trackSwitchCount,
+      driftMinutes: snapshot.driftMinutes,
+      driftProgress: snapshot.driftProgress,
+      driftPreview: snapshot.driftPreview,
       sleepTimerHours: snapshot.sleepTimerHours,
       sleepTimerEndAtMs: snapshot.sleepTimerEndAtMs,
       errorMessage: snapshot.errorMessage,
     }));
-    if (snapshot.state === 'idle' || snapshot.state === 'playing') {
+    if (
+      logChanged &&
+      (snapshot.state === 'idle' || snapshot.state === 'playing')
+    ) {
       void get().refreshSessionLogs();
     }
   },
@@ -164,6 +186,22 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       },
     }));
     audioEngine.setLevel(layer, clamped);
+  },
+
+  goToSleep: (minutes) => {
+    audioEngine.goToSleep(minutes);
+  },
+
+  backToMusic: () => {
+    audioEngine.backToMusic();
+  },
+
+  setDriftMinutes: (minutes) => {
+    audioEngine.setDriftMinutes(minutes);
+  },
+
+  setDriftPreview: (enabled) => {
+    audioEngine.setDriftPreview(enabled);
   },
 
   setSleepTimer: (hours) => {

@@ -20,6 +20,16 @@ export function holdParam(param: AudioParam, now: number): void {
   }
 }
 
+/** Long enough that a SetTarget event never moves the value on its own. */
+const ANCHOR_TIME_CONSTANT_SEC = 1e9;
+
+/**
+ * Ramps from the value the param has right now.
+ *
+ * A linear ramp starts at the previous event, which may be hours old, so on its
+ * own it would jump almost straight to the target. A SetTarget event at `now`
+ * starts from the live value on the audio thread and gives the ramp its origin.
+ */
 export function rampParamSmoothly(
   param: AudioParam,
   targetValue: number,
@@ -30,6 +40,7 @@ export function rampParamSmoothly(
   if (rampSec <= 0) {
     param.setValueAtTime(targetValue, now);
   } else {
+    param.setTargetAtTime(targetValue, now, ANCHOR_TIME_CONSTANT_SEC);
     param.linearRampToValueAtTime(targetValue, now + rampSec);
   }
 }

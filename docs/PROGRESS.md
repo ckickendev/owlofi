@@ -29,3 +29,11 @@
 
 ### Human Tests Remaining (Gate 1)
 - Logged in `docs/HUMAN-TESTS.md` and `docs/OVERNIGHT-TEST.md`. Do NOT proceed to Sprint 3 until Gate 1 passes on a real Android phone.
+
+## Sprint 3: Chill, Sleep and Drift — CODE DONE (Gate 1 and real-device tests pending)
+- Started at the owner's request while Gate 1 is still open.
+- New: `src/audio/driftController.ts`, `src/audio/__tests__/driftEngine.test.ts` (15 tests).
+- Updated: `AudioEngine.ts` (`goToSleep`, `backToMusic`, `setDriftMinutes`, preview, release and reload of music and pad), `layers.ts` (ramps start at the current value), `trackRotation.ts`, `playerStore.ts` (`driftProgress`), debug screen, and a mock that renders `AudioParam` over time.
+- Automated checks: `typecheck` PASS, `lint` PASS, `audio:check` PASS, `test` PASS (11 suites / 56 tests).
+- Emulator: 60-second Drift, screen lock, pause/resume and back to music PASS (see `docs/TEST-LOG.md`).
+- Remaining: `docs/HUMAN-TESTS.md`, Sprint 2 (Gate 1) and Sprint 3 sections.

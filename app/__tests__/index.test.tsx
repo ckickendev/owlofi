@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import DebugPlayerScreen from '../index';
 import { audioEngine } from '../../src/audio/AudioEngine';
 import { DEFAULT_LAYER_LEVELS } from '../../src/audio/levels';
@@ -22,6 +22,10 @@ jest.mock('../../src/audio/AudioEngine', () => ({
     nextTrack: jest.fn(async () => undefined),
     setLevel: jest.fn(),
     setSleepTimer: jest.fn(),
+    goToSleep: jest.fn(),
+    backToMusic: jest.fn(),
+    setDriftMinutes: jest.fn(),
+    setDriftPreview: jest.fn(),
     recoverSessionLogs: jest.fn(async () => []),
     getSessionLogs: jest.fn(async () => []),
     checkNotificationPermission: jest.fn(async () => 'Undetermined'),
@@ -46,6 +50,9 @@ describe('DebugPlayerScreen (Sprint 2)', () => {
         campfire: { ...DEFAULT_LAYER_LEVELS },
         'city-2am': { ...DEFAULT_LAYER_LEVELS },
       },
+      driftMinutes: 30,
+      driftProgress: 0,
+      driftPreview: false,
       sleepTimerHours: 0,
       sleepTimerEndAtMs: null,
       sessionLogs: [],
@@ -90,6 +97,26 @@ describe('DebugPlayerScreen (Sprint 2)', () => {
     await fireEvent.press(oneHourChip);
 
     expect(audioEngine.setSleepTimer).toHaveBeenCalledWith(1);
+  });
+
+  it('offers bed in Chill, then drift progress and the way back in Sleep', async () => {
+    usePlayerStore.setState({ state: 'playing', mode: 'chill' });
+    const { getByRole, getByText } = await render(
+      <DebugPlayerScreen />
+    );
+    await fireEvent.press(
+      getByRole('button', { name: strings.debugPlayer.goToSleep })
+    );
+    expect(audioEngine.goToSleep).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      usePlayerStore.setState({ mode: 'sleep', driftProgress: 0.42 });
+    });
+    expect(getByText('42%')).toBeTruthy();
+    await fireEvent.press(
+      getByRole('button', { name: strings.debugPlayer.backToMusic })
+    );
+    expect(audioEngine.backToMusic).toHaveBeenCalledTimes(1);
   });
 
   it('enables Next track button when playing and calls engine.nextTrack', async () => {

@@ -7,6 +7,10 @@ export interface MockAudioParam {
   setValueCurveAtTime: jest.Mock;
   cancelScheduledValues: jest.Mock;
   cancelAndHoldAtTime: jest.Mock;
+  setTargetAtTime: jest.Mock;
+  /** Value the native library would render at `time`. */
+  valueAt: (time: number) => number;
+  pendingEventsAfter: (time: number) => number;
 }
 
 export interface MockGainNode {
@@ -72,25 +76,114 @@ export interface MockAudioContextInstance {
   ) => Promise<void>;
 }
 
+type TimelineEvent =
+  | { type: 'set'; time: number; value: number }
+  | { type: 'ramp'; time: number; value: number }
+  | { type: 'target'; time: number; value: number; timeConstant: number }
+  | { type: 'curve'; time: number; duration: number; values: Float32Array };
+
+/**
+ * Mirrors ParamRenderQueue.cpp in react-native-audio-api 1.0.3: a ramp starts at
+ * the previous event's end, however long ago that was, and cancelAndHold leaves
+ * no new event behind when nothing is in progress.
+ */
+function renderTimeline(
+  events: TimelineEvent[],
+  initial: number,
+  time: number
+): number {
+  let fromTime = 0;
+  let value = initial;
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i];
+    if (event.type === 'ramp') {
+      if (time < event.time) {
+        const u = (time - fromTime) / (event.time - fromTime);
+        return value + (event.value - value) * Math.max(0, u);
+      }
+      value = event.value;
+      fromTime = event.time;
+      continue;
+    }
+    if (time < event.time) {
+      return value;
+    }
+    if (event.type === 'set') {
+      value = event.value;
+      fromTime = event.time;
+    } else if (event.type === 'target') {
+      const next = events[i + 1];
+      fromTime = event.time;
+      if (next?.type !== 'ramp') {
+        const until = Math.min(time, next?.time ?? time);
+        const decay = Math.exp(-(until - event.time) / event.timeConstant);
+        value = event.value + (value - event.value) * decay;
+      }
+    } else {
+      const last = event.values.length - 1;
+      const at = Math.min(
+        last,
+        ((time - event.time) / event.duration) * last
+      );
+      const k = Math.floor(at);
+      const a = event.values[k];
+      const b = event.values[Math.min(last, k + 1)];
+      value = a + (b - a) * (at - k);
+      fromTime = event.time + event.duration;
+    }
+  }
+  return value;
+}
+
 export function createMockAudioParam(initial = 1): MockAudioParam {
+  let events: TimelineEvent[] = [];
+  const insert = (event: TimelineEvent) => {
+    const at = events.findIndex((e) => e.time > event.time);
+    events.splice(at === -1 ? events.length : at, 0, event);
+  };
+
   const param: MockAudioParam = {
     value: initial,
-    setValueAtTime: jest.fn((val: number) => {
+    valueAt: (time) => renderTimeline(events, initial, time),
+    pendingEventsAfter: (time) => events.filter((e) => e.time > time).length,
+    setValueAtTime: jest.fn((val: number, time: number) => {
       param.value = val;
+      insert({ type: 'set', time, value: val });
       return param;
     }),
-    linearRampToValueAtTime: jest.fn((val: number) => {
+    linearRampToValueAtTime: jest.fn((val: number, time: number) => {
       param.value = val;
+      insert({ type: 'ramp', time, value: val });
       return param;
     }),
-    setValueCurveAtTime: jest.fn((curve: Float32Array) => {
-      if (curve.length > 0) {
-        param.value = curve[curve.length - 1];
+    setTargetAtTime: jest.fn(
+      (val: number, time: number, timeConstant: number) => {
+        insert({ type: 'target', time, value: val, timeConstant });
+        return param;
+      }
+    ),
+    setValueCurveAtTime: jest.fn(
+      (curve: Float32Array, time: number, duration: number) => {
+        if (curve.length > 0) {
+          param.value = curve[curve.length - 1];
+        }
+        insert({ type: 'curve', time, duration, values: curve });
+        return param;
+      }
+    ),
+    cancelScheduledValues: jest.fn((time: number) => {
+      events = events.filter((e) => e.time < time);
+      return param;
+    }),
+    cancelAndHoldAtTime: jest.fn((time: number) => {
+      const held = param.valueAt(time);
+      const next = events.find((e) => e.time > time);
+      events = events.filter((e) => e.time <= time);
+      if (next?.type === 'ramp') {
+        insert({ type: 'ramp', time, value: held });
       }
       return param;
     }),
-    cancelScheduledValues: jest.fn(() => param),
-    cancelAndHoldAtTime: jest.fn(() => param),
   };
   return param;
 }
