@@ -1,55 +1,26 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { CHANNELS, SAMPLE_RATE, findFfmpeg } from './audio-utils.mjs';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PROJECT_ROOT = path.resolve(__dirname, '..');
-const ASSETS_AUDIO_DIR = path.join(PROJECT_ROOT, 'assets', 'audio');
-const MANIFEST_PATH = path.join(ASSETS_AUDIO_DIR, 'manifest.json');
-
-const MAX_LOOP_SEC_BY_ROLE = {
-  music: 120,
-  pad: 90,
-  ambience: 65,
-};
+import {
+  CHANNELS,
+  SAMPLE_RATE,
+  decodeStereo,
+  findFfmpeg,
+  measureLufs,
+} from './audio-utils.mjs';
+import {
+  ASSETS_AUDIO_DIR,
+  MANIFEST_PATH,
+  ROLES,
+  SLOTS,
+} from './scene-audio.mjs';
 
 const MAX_PEAK = 1.0;
 const MAX_SEAM_SAMPLE_JUMP = 0.08;
 const MAX_SEAM_RMS_RATIO = 1.45;
-
-function decodeToFloat32Stereo(ffmpegBin, filePath) {
-  const result = spawnSync(
-    ffmpegBin,
-    [
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-i',
-      filePath,
-      '-f',
-      'f32le',
-      '-acodec',
-      'pcm_f32le',
-      '-ar',
-      String(SAMPLE_RATE),
-      '-ac',
-      String(CHANNELS),
-      'pipe:1',
-    ],
-    { maxBuffer: 256 * 1024 * 1024 }
-  );
-
-  if (result.status !== 0) {
-    throw new Error(`ffmpeg decode failed for ${filePath}: ${result.stderr?.toString('utf8')}`);
-  }
-
-  const raw = result.stdout;
-  const floatCount = Math.floor(raw.byteLength / 4);
-  const aligned = raw.buffer.slice(raw.byteOffset, raw.byteOffset + floatCount * 4);
-  return new Float32Array(aligned);
-}
+const MAX_LOUDNESS_ERROR = 1.5;
+/** PROJECT.md section 4: decoded audio stays under 160 MB at its highest. */
+const MAX_SCENE_MB = 160;
+const DECODED_MB_PER_SEC = (SAMPLE_RATE * CHANNELS * 4) / 1e6;
 
 function windowRms(interleaved, startFrame, frameCount) {
   let sumSq = 0;
@@ -76,7 +47,7 @@ function validateEntry(ffmpegBin, entry) {
     errors.push('Missing or invalid "loopLengthSec"');
   }
 
-  const maxAllowed = MAX_LOOP_SEC_BY_ROLE[entry.role];
+  const maxAllowed = ROLES[entry.role]?.maxLoopSec;
   if (!maxAllowed) {
     errors.push(`Unknown role "${entry.role}"`);
   } else if (entry.loopLengthSec > maxAllowed) {
@@ -91,7 +62,7 @@ function validateEntry(ffmpegBin, entry) {
     return errors;
   }
 
-  const interleaved = decodeToFloat32Stereo(ffmpegBin, filePath);
+  const interleaved = decodeStereo(ffmpegBin, filePath);
   const totalFrames = Math.floor(interleaved.length / CHANNELS);
   const durationSec = totalFrames / SAMPLE_RATE;
 
@@ -142,13 +113,33 @@ function validateEntry(ffmpegBin, entry) {
     );
   }
 
+  const lufs = measureLufs(ffmpegBin, filePath);
+  const target = ROLES[entry.role]?.targetLufs ?? lufs;
+  if (Math.abs(lufs - target) > MAX_LOUDNESS_ERROR) {
+    errors.push(`Loudness ${lufs} LUFS is too far from ${target} LUFS`);
+  }
+
   if (errors.length === 0) {
     console.log(
-      `OK ${entry.id}: dur=${durationSec.toFixed(2)}s L=${entry.loopLengthSec}s peak=${peak.toFixed(3)} seamJump=${maxJump.toFixed(4)} rmsRatio=${rmsRatio.toFixed(2)}`
+      `OK ${entry.id}: dur=${durationSec.toFixed(2)}s L=${entry.loopLengthSec}s peak=${peak.toFixed(3)} seamJump=${maxJump.toFixed(4)} rmsRatio=${rmsRatio.toFixed(2)} lufs=${lufs}`
     );
   }
 
   return errors;
+}
+
+/** The most one window can hold: two tracks while they cross over, and both layers. */
+function peakSceneMb(files) {
+  const seconds = (role) =>
+    files
+      .filter((entry) => entry.role === role)
+      .map((entry) => entry.loopEndSec + 1)
+      .sort((a, b) => b - a);
+  const music = seconds('music');
+  return (
+    ((music[0] ?? 0) + (music[1] ?? 0) + (seconds('pad')[0] ?? 0) + (seconds('ambience')[0] ?? 0)) *
+    DECODED_MB_PER_SEC
+  );
 }
 
 function main() {
@@ -177,12 +168,33 @@ function main() {
     }
   }
 
+  for (const slot of SLOTS) {
+    if (!manifest.files.some((entry) => entry.id === slot.id)) {
+      failureCount++;
+      console.error(`FAIL ${slot.id}: missing from the manifest`);
+    }
+  }
+
+  for (const sceneId of new Set(SLOTS.map((slot) => slot.sceneId))) {
+    const mb = peakSceneMb(
+      manifest.files.filter((entry) => entry.sceneId === sceneId)
+    );
+    console.log(`${sceneId}: at most ${mb.toFixed(0)} MB decoded`);
+    if (mb > MAX_SCENE_MB) {
+      failureCount++;
+      console.error(`FAIL ${sceneId}: more than ${MAX_SCENE_MB} MB decoded`);
+    }
+  }
+
   if (failureCount > 0) {
     console.error(`\nAudio check failed (${failureCount} file(s) with errors).`);
     process.exit(1);
   }
 
-  console.log(`\nAudio check passed (${manifest.files.length} file(s)).`);
+  const placeholders = manifest.files.filter((entry) => entry.placeholder !== false);
+  console.log(
+    `\nAudio check passed (${manifest.files.length} file(s), ${placeholders.length} still placeholders).`
+  );
 }
 
 main();

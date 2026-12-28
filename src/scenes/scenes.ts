@@ -21,6 +21,21 @@ const ASSET_MODULES: Readonly<Record<string, number>> = {
   'rain-window-music-3': require('../../assets/audio/rain-window/music-3.m4a'),
   'rain-window-pad': require('../../assets/audio/rain-window/pad.m4a'),
   'rain-window-ambience': require('../../assets/audio/rain-window/ambience.m4a'),
+  'last-train-music-1': require('../../assets/audio/last-train/music-1.m4a'),
+  'last-train-music-2': require('../../assets/audio/last-train/music-2.m4a'),
+  'last-train-music-3': require('../../assets/audio/last-train/music-3.m4a'),
+  'last-train-pad': require('../../assets/audio/last-train/pad.m4a'),
+  'last-train-ambience': require('../../assets/audio/last-train/ambience.m4a'),
+  'campfire-music-1': require('../../assets/audio/campfire/music-1.m4a'),
+  'campfire-music-2': require('../../assets/audio/campfire/music-2.m4a'),
+  'campfire-music-3': require('../../assets/audio/campfire/music-3.m4a'),
+  'campfire-pad': require('../../assets/audio/campfire/pad.m4a'),
+  'campfire-ambience': require('../../assets/audio/campfire/ambience.m4a'),
+  'city-2am-music-1': require('../../assets/audio/city-2am/music-1.m4a'),
+  'city-2am-music-2': require('../../assets/audio/city-2am/music-2.m4a'),
+  'city-2am-music-3': require('../../assets/audio/city-2am/music-3.m4a'),
+  'city-2am-pad': require('../../assets/audio/city-2am/pad.m4a'),
+  'city-2am-ambience': require('../../assets/audio/city-2am/ambience.m4a'),
 };
 
 function isSceneId(value: string): value is SceneId {

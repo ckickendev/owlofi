@@ -65,3 +65,11 @@ Log of important technical decisions and their rationale.
 - **`useLoop` drives all scene motion:** It continues from where it stopped, so pausing never makes a scene jump.
 - **Each scene shows Drift in its own way:** Farm lights and city windows go out one by one, and the fire burns down but never quite out.
 - **Scene art preview is for development only** (`/scene-preview`, linked from Settings); release builds redirect to the first screen.
+
+## 2026-12-28 — Sprint 5: Sound pipeline, with generated placeholders
+
+- **All four windows can now be played, but with generated placeholder sound.** The owner asked to continue without a phone. Nobody has judged how these sounds sound. This replaces "the windows still cannot be played" above.
+- **Real recordings replace placeholders one file at a time:** `prepare-audio` uses `audio-source/<scene>/<slot>.wav` when it exists, and requires its source and licence in `credits.json`. A prepared real file is never overwritten by a placeholder.
+- **Loudness is matched by LUFS per role** (music -17, pad -19, ambience -17.5, peak at most 0.8) instead of RMS, so windows stay equally loud. The rain files came out about 2 dB quieter than before.
+- **`check-audio` guards the limits:** missing files, loudness more than 1.5 LUFS off, or more than 160 MB of decoded sound in one window fail the check.
+- **Known gap:** clipping in mono recordings is not flagged, because conversion to stereo lowers the level first. "VERY LOUD" is still reported.

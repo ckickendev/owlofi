@@ -44,3 +44,6 @@ example
 
 # temporary raw placeholder wavs
 scripts/raw/
+
+# original recordings, prepared into assets/audio
+audio-source/

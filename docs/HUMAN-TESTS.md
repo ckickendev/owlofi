@@ -46,9 +46,13 @@ See full step-by-step instructions and `adb` commands in `docs/OVERNIGHT-TEST.md
 - [ ] Turn on "Remove animations" on the phone: the rain stands still.
 - [ ] Repeat the 30-minute locked-screen test from Sprint 2.
 
-## Sprint 5: Four windows (art only so far)
+## Sprint 5: Four windows
 
 - [ ] Open `Settings`, then `Scene art preview` (development build): all four scenes look right, and nothing important is cut off at the sides.
 - [ ] Watch the train and the city for 4 minutes each: they slide smoothly, with no visible seam or jump.
 - [ ] Step through Drift 0% to 100% in a dark room: every scene gets calmer and darker, and nothing catches the eye.
 - [ ] Turn on "Remove animations" on the phone: all scenes stand still.
+- [ ] After adding real music: listen to all 12 tracks, 4 pads and 4 ambiences to the end, and across the loop point.
+- [ ] Switch between windows: they feel equally loud.
+- [ ] Listen to one full Drift in each of the four windows.
+- [ ] On a phone, time from tapping a window to hearing sound (write it down).

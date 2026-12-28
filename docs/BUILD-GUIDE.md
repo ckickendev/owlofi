@@ -69,3 +69,15 @@ Best if you do not want to compile native C++/Gradle locally on Windows (or when
    ```powershell
    npx expo start --dev-client
    ```
+
+## Adding real recordings
+
+1. Put WAV files in `audio-source/<scene>/`, named `music-1.wav`, `music-2.wav`, `music-3.wav`, `pad.wav` and `ambience.wav`. Scenes: `rain-window`, `last-train`, `campfire`, `city-2am`. The folder is ignored by git and never goes into the app. Missing files keep their placeholder.
+2. In the same scene folder, add `credits.json` with one entry per file:
+   ```json
+   {
+     "music-1": { "name": "Track name", "source": "Tool, date and prompt, or a link", "license": "Licence name" }
+   }
+   ```
+3. Run `node scripts/prepare-audio.mjs`. It reports files that were cut, very quiet, very loud, clipped or have sudden peaks.
+4. Run `npm run audio:check`, then listen to every file.

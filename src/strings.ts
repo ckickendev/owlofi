@@ -39,7 +39,7 @@ export const strings = {
       interrupted:
         'Another app is using the sound. Tap Play when you want it back.',
       error:
-        "The sound couldn't start. Close other apps that play sound, then tap Play.",
+        "This window couldn't start. Close other apps that play sound and tap Play, or pick another window.",
       musicMissing: "The music couldn't load. The rest is still playing.",
     },
     retryMusic: 'Try the music again',

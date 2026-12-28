@@ -114,3 +114,23 @@ Not tested: TalkBack, reduced motion, the 30-minute locked run, a real phone.
 | Frames in 10 s, rain / train / fire / city | 176 / 178 / 168 / 166: all slow, and the Sprint 4 rain was just as slow in the same session (107-131) |
 
 Smoothness could not be judged: the emulator was slow for every scene. Not tested: reduced motion, a real phone.
+
+### 2026-12-28 — Sprint 5 four playable windows (clean emulator, debug build, no audio output, NOT a real phone)
+
+Placeholder sounds only. Nobody listened.
+
+| Check | Result |
+|---|---|
+| 20 window switches | 20/20 reached the right window, one track start each, no crash |
+| Memory over those switches (native heap) | No steady growth. City: 514, 492, 492, 494, 498 MB. Campfire: 435, 438, 499, 442, 444 MB. 413 MB 20 s after the last one (385 MB after the first play). |
+| Tap to `PLAYING` | 5.9-6.8 s per switch, 8.3 s for the first play. Slow; must be measured on a phone with a release build. |
+| Fast Drift to the end in all four windows | PASS: lights out, eyes closed, "Only the city / rain / rails / fire now" |
+| Frames in 10 s while playing rain | 625 (median 27 ms) |
+
+The memory figures are for the whole debug app. Decoded sound is calculated by `audio:check`: at most 81 MB per window.
+
+An earlier run on `emulator-5554` was thrown away: that emulator was overloaded and most windows never started. A first run on the clean emulator was also thrown away because the test script tapped beside the card.
+
+App size: the last release APK (x86_64 + arm64) was 78 MB. The new files add about 12.7 MB, so about 91 MB is expected. This is an estimate; no new release build was made.
+
+Not tested: a real phone, how anything sounds, a real 30-minute Drift, a broken file on a device (automated test only).

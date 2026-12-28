@@ -1,19 +1,12 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { SAMPLE_RATE, writeStereoWav } from './audio-utils.mjs';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const RAW_DIR = path.resolve(__dirname, 'raw', 'rain-window');
-
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import {
+  renderCityAmbience,
+  renderFireAmbience,
+  renderTrainAmbience,
+} from './placeholder-ambience.mjs';
+import { mulberry32 } from './random.mjs';
+import { RAW_DIR } from './scene-audio.mjs';
 
 function midiToHz(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -90,16 +83,14 @@ function renderChordTrack({
 }
 
 /**
- * Synthesize a sustained warm F-major pad with slow breath swells.
+ * Synthesize a sustained warm pad with slow breath swells.
  */
-function renderPad(durationSec, seed) {
+function renderPad(durationSec, seed, notes) {
   const rng = mulberry32(seed);
   const totalFrames = Math.round(durationSec * SAMPLE_RATE);
   const left = new Float32Array(totalFrames);
   const right = new Float32Array(totalFrames);
 
-  // Warm Fmaj9 low voicing: F2, C3, G3, A3, E4
-  const notes = [41, 48, 55, 57, 64];
   const phasesL = notes.map(() => rng() * Math.PI * 2);
   const phasesR = notes.map(() => rng() * Math.PI * 2);
 
@@ -169,81 +160,173 @@ function renderRainAmbience(durationSec, seed) {
   return { left, right };
 }
 
-function main() {
-  // Raw durations include +4s tail so prepare-audio.mjs can fold a 4s equal-power crossfade
-  const specs = [
-    {
-      name: 'music-1.wav',
-      render: () =>
-        renderChordTrack({
-          durationSec: 52, // becomes L = 48s
-          chordDurationSec: 4.0,
-          chords: [
-            [53, 57, 60, 64], // Fmaj7
-            [50, 57, 60, 65], // Dm7
-            [46, 53, 57, 62], // Bbmaj7
-            [48, 55, 60, 62], // Cadd9
-          ],
-          harmonicWeights: [1.0, 0.28, 0.09],
-          tremoloHz: 0.4,
-          tremoloDepth: 0.05,
-          arpeggioOffsetSec: 0.04,
-          seed: 10101,
-        }),
-    },
-    {
-      name: 'music-2.wav',
-      render: () =>
-        renderChordTrack({
-          durationSec: 56, // becomes L = 52s
-          chordDurationSec: 4.0,
-          chords: [
-            [57, 60, 64, 67], // Am7 (higher register, clearly distinct)
-            [55, 62, 65, 69], // Gm9
-            [53, 60, 64, 69], // Fmaj9
-            [52, 59, 64, 67], // Em7
-          ],
-          harmonicWeights: [1.0, 0.12, 0.22, 0.06],
-          tremoloHz: 2.6,
-          tremoloDepth: 0.25,
-          arpeggioOffsetSec: 0.02,
-          seed: 20202,
-        }),
-    },
-    {
-      name: 'music-3.wav',
-      render: () =>
-        renderChordTrack({
-          durationSec: 50, // becomes L = 46s
-          chordDurationSec: 3.5,
-          chords: [
-            [46, 53, 58, 62, 65], // Bbmaj7 arpeggiated
-            [48, 55, 60, 64, 67], // C6
-            [50, 57, 62, 65, 69], // Dm7
-            [45, 52, 57, 60, 64], // Am7
-          ],
-          harmonicWeights: [0.85, 0.42, 0.16, 0.08],
-          tremoloHz: 0.9,
-          tremoloDepth: 0.1,
-          arpeggioOffsetSec: 0.24,
-          seed: 30303,
-        }),
-    },
-    {
-      name: 'pad.wav',
-      render: () => renderPad(44, 40404), // becomes L = 40s
-    },
-    {
-      name: 'ambience.wav',
-      render: () => renderRainAmbience(64, 50505), // becomes L = 60s
-    },
-  ];
+// Raw files carry a 4 s tail, which prepare-audio.mjs folds into the start.
+const TAIL_SEC = 4;
 
-  for (const spec of specs) {
-    const { left, right } = spec.render();
-    const outPath = path.join(RAW_DIR, spec.name);
-    writeStereoWav(outPath, left, right, SAMPLE_RATE);
-    console.log(`Generated ${path.relative(process.cwd(), outPath)}`);
+/** Same key within a window, as MUSIC-BRIEF.md asks. */
+function track(loopSec, chordDurationSec, chords, tone) {
+  return () =>
+    renderChordTrack({
+      durationSec: loopSec + TAIL_SEC,
+      chordDurationSec,
+      chords,
+      ...tone,
+    });
+}
+
+const PLACEHOLDERS = {
+  'rain-window': {
+    'music-1': track(
+      48,
+      4,
+      [
+        [53, 57, 60, 64], // Fmaj7
+        [50, 57, 60, 65], // Dm7
+        [46, 53, 57, 62], // Bbmaj7
+        [48, 55, 60, 62], // Cadd9
+      ],
+      { harmonicWeights: [1.0, 0.28, 0.09], tremoloHz: 0.4, tremoloDepth: 0.05, arpeggioOffsetSec: 0.04, seed: 10101 }
+    ),
+    'music-2': track(
+      52,
+      4,
+      [
+        [57, 60, 64, 67], // Am7
+        [55, 62, 65, 69], // Gm9
+        [53, 60, 64, 69], // Fmaj9
+        [52, 59, 64, 67], // Em7
+      ],
+      { harmonicWeights: [1.0, 0.12, 0.22, 0.06], tremoloHz: 2.6, tremoloDepth: 0.25, arpeggioOffsetSec: 0.02, seed: 20202 }
+    ),
+    'music-3': track(
+      46,
+      3.5,
+      [
+        [46, 53, 58, 62, 65], // Bbmaj7
+        [48, 55, 60, 64, 67], // C6
+        [50, 57, 62, 65, 69], // Dm7
+        [45, 52, 57, 60, 64], // Am7
+      ],
+      { harmonicWeights: [0.85, 0.42, 0.16, 0.08], tremoloHz: 0.9, tremoloDepth: 0.1, arpeggioOffsetSec: 0.24, seed: 30303 }
+    ),
+    pad: () => renderPad(40 + TAIL_SEC, 40404, [41, 48, 55, 57, 64]), // Fmaj9
+    ambience: () => renderRainAmbience(60 + TAIL_SEC, 50505),
+  },
+  'last-train': {
+    'music-1': track(
+      48,
+      4,
+      [
+        [50, 57, 60, 65], // Dm7
+        [46, 53, 57, 62], // Bbmaj7
+        [53, 57, 60, 67], // Fadd9
+        [48, 55, 60, 64], // C
+      ],
+      { harmonicWeights: [1.0, 0.45, 0.2, 0.1], tremoloHz: 0.5, tremoloDepth: 0.06, arpeggioOffsetSec: 0.3, seed: 11111 }
+    ),
+    'music-2': track(
+      56,
+      3.5,
+      [
+        [43, 50, 58, 62, 65], // Gm7
+        [50, 57, 60, 65, 69], // Dm7
+        [46, 53, 58, 62, 65], // Bb
+        [45, 52, 57, 60, 67], // Am7
+      ],
+      { harmonicWeights: [1.0, 0.36, 0.24, 0.07], tremoloHz: 1.4, tremoloDepth: 0.12, arpeggioOffsetSec: 0.18, seed: 12121 }
+    ),
+    'music-3': track(
+      48,
+      6,
+      [
+        [50, 57, 64, 65], // Dm9
+        [55, 58, 62, 69], // Gm9
+      ],
+      { harmonicWeights: [1.0, 0.3, 0.12], tremoloHz: 0.3, tremoloDepth: 0.08, arpeggioOffsetSec: 0.5, seed: 13131 }
+    ),
+    pad: () => renderPad(40 + TAIL_SEC, 14141, [38, 45, 53, 57, 60]), // Dm7
+    ambience: () => renderTrainAmbience(60 + TAIL_SEC, 15151),
+  },
+  campfire: {
+    'music-1': track(
+      48,
+      4,
+      [
+        [43, 55, 59, 62], // G
+        [52, 55, 59, 62], // Em7
+        [48, 55, 59, 64], // Cmaj7
+        [50, 57, 62, 64], // Dadd9
+      ],
+      { harmonicWeights: [1.0, 0.5, 0.26, 0.12], tremoloHz: 0.4, tremoloDepth: 0.04, arpeggioOffsetSec: 0.22, seed: 21111 }
+    ),
+    'music-2': track(
+      48,
+      6,
+      [
+        [48, 55, 59, 64, 67], // Cmaj7
+        [43, 50, 59, 62, 69], // Gadd9
+      ],
+      { harmonicWeights: [1.0, 0.22, 0.1], tremoloHz: 0.25, tremoloDepth: 0.1, arpeggioOffsetSec: 0.08, seed: 22121 }
+    ),
+    'music-3': track(
+      56,
+      3.5,
+      [
+        [52, 59, 62, 67], // Em7
+        [45, 57, 60, 64], // Am
+        [50, 57, 60, 66], // D7
+        [43, 55, 59, 66], // Gmaj7
+      ],
+      { harmonicWeights: [0.9, 0.4, 0.3, 0.1], tremoloHz: 0.7, tremoloDepth: 0.06, arpeggioOffsetSec: 0.36, seed: 23131 }
+    ),
+    pad: () => renderPad(40 + TAIL_SEC, 24141, [43, 50, 55, 59, 62]), // G
+    ambience: () => renderFireAmbience(60 + TAIL_SEC, 25151),
+  },
+  'city-2am': {
+    'music-1': track(
+      48,
+      4,
+      [
+        [48, 55, 58, 63], // Cm7
+        [53, 56, 60, 63], // Fm7
+        [44, 55, 60, 63], // Abmaj7
+        [43, 53, 58, 62], // Gm7
+      ],
+      { harmonicWeights: [1.0, 0.1, 0.26, 0.05], tremoloHz: 3.0, tremoloDepth: 0.22, arpeggioOffsetSec: 0.03, seed: 31111 }
+    ),
+    'music-2': track(
+      56,
+      3.5,
+      [
+        [48, 58, 62, 63, 67], // Cm9
+        [44, 55, 60, 63, 70], // Abmaj9
+        [51, 58, 62, 65, 67], // Ebmaj9
+        [46, 56, 60, 62, 65], // Bb9
+      ],
+      { harmonicWeights: [1.0, 0.14, 0.2, 0.08], tremoloHz: 2.2, tremoloDepth: 0.18, arpeggioOffsetSec: 0.12, seed: 32121 }
+    ),
+    'music-3': track(
+      48,
+      6,
+      [
+        [41, 56, 60, 63, 67], // Fm9
+        [48, 55, 58, 63, 65], // Cm11
+      ],
+      { harmonicWeights: [1.0, 0.18, 0.14], tremoloHz: 1.1, tremoloDepth: 0.15, arpeggioOffsetSec: 0.28, seed: 33131 }
+    ),
+    pad: () => renderPad(40 + TAIL_SEC, 34141, [36, 48, 55, 58, 63]), // Cm7
+    ambience: () => renderCityAmbience(60 + TAIL_SEC, 35151),
+  },
+};
+
+function main() {
+  for (const [sceneId, slots] of Object.entries(PLACEHOLDERS)) {
+    for (const [slot, render] of Object.entries(slots)) {
+      const { left, right } = render();
+      const outPath = path.join(RAW_DIR, sceneId, `${slot}.wav`);
+      writeStereoWav(outPath, left, right, SAMPLE_RATE);
+      console.log(`Generated ${path.relative(process.cwd(), outPath)}`);
+    }
   }
 }
 

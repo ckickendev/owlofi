@@ -7,6 +7,7 @@ import { audioEngine } from '../audio/AudioEngine';
 import { IDLE_DIM_MS } from '../hooks/useIdleDim';
 import { SceneWindow } from '../components/scenes/SceneWindow';
 import { SCENE_IDS } from '../scenes/sceneInfo';
+import { isSceneReady } from '../scenes/scenes';
 import { usePlayerStore } from '../state/playerStore';
 import { createDefaultSettings } from '../state/savedSettings';
 import { useSettingsStore } from '../state/settingsStore';
@@ -61,6 +62,11 @@ jest.mock('../audio/AudioEngine', () => ({
   },
 }));
 
+jest.mock('../scenes/scenes', () => {
+  const actual = jest.requireActual('../scenes/scenes');
+  return { ...actual, isSceneReady: jest.fn(actual.isSceneReady) };
+});
+
 const metrics = {
   frame: { x: 0, y: 0, width: 360, height: 740 },
   insets: { top: 24, left: 0, right: 0, bottom: 24 },
@@ -103,10 +109,22 @@ describe('screens', () => {
   });
 
   it('does not start a window that has no sound yet', async () => {
+    const ready = jest.mocked(isSceneReady);
+    ready.mockImplementation((id) => id !== 'last-train');
     const { getByRole } = await show(<PickWindowScreen />);
     await fireEvent.press(getByRole('button', { name: /Last Train/ }));
     expect(audioEngine.start).not.toHaveBeenCalled();
+    ready.mockImplementation(() => true);
   });
+
+  it.each([/Last Train/, /Campfire/, /City at 2 AM/])(
+    'starts %s with one tap',
+    async (name) => {
+      const { getByRole } = await show(<PickWindowScreen />);
+      await fireEvent.press(getByRole('button', { name }));
+      expect(audioEngine.start).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('returns to a running Drift without restarting it', async () => {
     useSettingsStore.setState({ lastSceneId: 'rain-window' });
@@ -216,6 +234,6 @@ describe('screens', () => {
     expect(getByText(strings.settings.allNight.title)).toBeTruthy();
     expect(getByText('Samsung')).toBeTruthy();
     expect(getByText(strings.settings.privacy.body)).toBeTruthy();
-    expect(getAllByText(/License: /)).toHaveLength(5);
+    expect(getAllByText(/License: /)).toHaveLength(20);
   });
 });

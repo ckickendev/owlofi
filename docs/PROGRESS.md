@@ -46,9 +46,10 @@
 - Emulator: see `docs/TEST-LOG.md`.
 - Remaining: `docs/HUMAN-TESTS.md`, Sprint 2 (Gate 1), Sprint 3 and Sprint 4 sections.
 
-## Sprint 5: Four windows — ART ONLY (waiting for music files)
-- Drawn ahead of time at the owner's request: `TrainWindow.tsx`, `CampfireWindow.tsx`, `CityWindow.tsx`, with shared `SceneLayer.tsx` and `useLoop.ts`. `PlaceholderWindow.tsx` is gone.
-- Development screen `app/scene-preview.tsx`: pick a scene and a Drift step.
-- Automated checks: `typecheck` PASS, `lint` PASS, `test` PASS (14 suites / 83 tests).
-- Looked at in a desktop browser and on the emulator (see `docs/TEST-LOG.md`). Not yet seen on a phone; smoothness is still unproven.
-- Remaining: real audio for all windows, and the Sprint 5 section of `docs/HUMAN-TESTS.md`.
+## Sprint 5: Four windows — CODE DONE WITH PLACEHOLDER SOUND (real music pending)
+- Art: `TrainWindow.tsx`, `CampfireWindow.tsx`, `CityWindow.tsx`, with shared `SceneLayer.tsx` and `useLoop.ts`. Development screen `app/scene-preview.tsx`.
+- Sound: all four windows play generated placeholders (20 files, 17 MB). Real WAV files replace them through `audio-source/` (see `docs/BUILD-GUIDE.md`, section "Adding real recordings").
+- Automated checks: `typecheck` PASS, `lint` PASS, `audio:check` PASS (20/20 files, all placeholders), `test` PASS (15 suites / 90 tests).
+- Emulator: 20 window switches without memory growth, and Drift to the end in every window (see `docs/TEST-LOG.md`).
+- Open: starting a window took about 6 s on the emulator (debug build). Measure on a phone before deciding whether to change loading.
+- Remaining: 12 tracks, 4 pads and 4 ambiences with source and licence, listening to all of them, a measured release size, and the Sprint 5 section of `docs/HUMAN-TESTS.md`.

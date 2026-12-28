@@ -93,52 +93,42 @@ export function writeStereoWav(filePath, left, right, sampleRate = SAMPLE_RATE) 
 }
 
 /**
- * Read a 16-bit stereo PCM WAV file into Float32Array channels.
+ * Decode any file ffmpeg can read to interleaved 48 kHz stereo floats.
  */
-export function readStereoWav(filePath) {
-  const buf = fs.readFileSync(filePath);
-  if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') {
-    throw new Error(`Not a valid WAV file: ${filePath}`);
-  }
-
-  let sampleRate = SAMPLE_RATE;
-  let channels = CHANNELS;
-  let bitsPerSample = 16;
-  let dataOffset = -1;
-  let dataSize = 0;
-
-  let pos = 12;
-  while (pos + 8 <= buf.length) {
-    const chunkId = buf.toString('ascii', pos, pos + 4);
-    const chunkSize = buf.readUInt32LE(pos + 4);
-    if (chunkId === 'fmt ') {
-      channels = buf.readUInt16LE(pos + 10);
-      sampleRate = buf.readUInt32LE(pos + 12);
-      bitsPerSample = buf.readUInt16LE(pos + 22);
-    } else if (chunkId === 'data') {
-      dataOffset = pos + 8;
-      dataSize = chunkSize;
-      break;
-    }
-    pos += 8 + chunkSize + (chunkSize % 2);
-  }
-
-  if (dataOffset < 0 || bitsPerSample !== 16 || channels !== 2) {
+export function decodeStereo(ffmpegBin, filePath) {
+  const result = spawnSync(
+    ffmpegBin,
+    // prettier-ignore
+    ['-hide_banner', '-loglevel', 'error', '-i', filePath, '-vn', '-f', 'f32le',
+      '-ar', String(SAMPLE_RATE), '-ac', String(CHANNELS), 'pipe:1'],
+    { maxBuffer: 1024 * 1024 * 1024 }
+  );
+  if (result.status !== 0) {
     throw new Error(
-      `Unsupported WAV format in ${filePath} (expected 16-bit stereo PCM)`
+      `ffmpeg could not read ${filePath}: ${result.error?.message ?? result.stderr?.toString('utf8')}`
     );
   }
+  const raw = result.stdout;
+  const floatCount = Math.floor(raw.byteLength / 4);
+  return new Float32Array(
+    raw.buffer.slice(raw.byteOffset, raw.byteOffset + floatCount * 4)
+  );
+}
 
-  const numFrames = Math.floor(dataSize / 4);
-  const left = new Float32Array(numFrames);
-  const right = new Float32Array(numFrames);
-
-  let offset = dataOffset;
-  for (let i = 0; i < numFrames; i++) {
-    left[i] = buf.readInt16LE(offset) / 32768;
-    right[i] = buf.readInt16LE(offset + 2) / 32768;
-    offset += 4;
+/** Integrated loudness (EBU R128), close to how loud a file feels. */
+export function measureLufs(ffmpegBin, filePath) {
+  const result = spawnSync(
+    ffmpegBin,
+    // prettier-ignore
+    ['-hide_banner', '-nostats', '-i', filePath, '-vn', '-af',
+      'ebur128=framelog=quiet', '-f', 'null', '-'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  );
+  const match = /Integrated loudness:\s+I:\s+(-?[\d.]+|-inf) LUFS/.exec(
+    result.stderr ?? ''
+  );
+  if (result.status !== 0 || !match) {
+    throw new Error(`ffmpeg could not measure the loudness of ${filePath}`);
   }
-
-  return { left, right, sampleRate, numFrames };
+  return match[1] === '-inf' ? -Infinity : Number(match[1]);
 }
