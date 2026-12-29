@@ -83,3 +83,11 @@ Set up first: `docs/PAYMENTS-SETUP.md`.
 - [ ] Pay with a card that opens a banking app: switching apps does not cancel the purchase.
 - [ ] Show the Pro screen to someone else and ask when they pay and how much. They answer correctly without help.
 - [ ] Read `Settings > Terms and privacy` in full and correct it.
+
+## Sprint 8: Google Play
+
+- [ ] Make the upload key, back up both files, and open the copy once to be sure it works.
+- [ ] Read the store texts while listening to the real music: every word is true.
+- [ ] Read the privacy policy and the answers in `docs/PLAY-CONSOLE.md` and compare them with the app.
+- [ ] Install the closed test from Google Play, then buy, cancel and restore there.
+- [ ] Record the foreground service video on a real phone, with sound.

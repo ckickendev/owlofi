@@ -32,10 +32,10 @@ Do not give the yearly plan a paid introductory price or instalments. The app hi
 | Build | Key | Command |
 |---|---|---|
 | Beta for friends | none: nothing is sold and every window is open | `npm run release:check -- <file>` |
-| Google Play | `goog_...` | `npm run release:check -- <file> --store` |
+| Google Play | `goog_...` | `npm run release:check -- <file.aab> --store` (also checks that your upload key signed it) |
 
-Two locks keep a Test Store key out: bundling a release stops with an error, and `release:check` looks inside the finished file. After changing a key, delete `android/app/build` before building, because Gradle does not notice changed `.env` files.
+Two locks keep a Test Store key out: bundling a release stops with an error, and `release:check` looks inside the finished file. Changing a key makes Gradle bundle again by itself.
 
 ## 4. Drafts to read before anyone pays
 
-`strings.legal` in `src/strings.ts` holds the terms and the privacy text shown in the app. They were written by AI and are drafts: read them, have them checked if you can, and add a contact address. Google Play also needs the privacy policy on a public web page (Sprint 8).
+`strings.legal` in `src/strings.ts` holds the terms and the privacy text shown in the app. They were written by AI and are drafts: read them, have them checked if you can, and add a contact address. Google Play also needs the privacy policy on a public web page (`store/privacy-policy.html`).

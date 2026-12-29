@@ -2,7 +2,7 @@
  * Looks inside a finished .apk or .aab for keys that must not be shipped.
  *
  *   node scripts/check-release.mjs <file>           beta: no key is fine
- *   node scripts/check-release.mjs <file> --store   needs the Google Play key
+ *   node scripts/check-release.mjs <file> --store   the .aab for Google Play
  *
  * It reads the file itself, so a stale bundle from an earlier build is caught.
  */
@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
 const END_OF_DIRECTORY = 0x06054b50;
+const SIGNATURE = /^META-INF\/[^/]+\.(RSA|EC|DSA)$/;
 const BUNDLE = /(^|\/)assets\/index\.android\.bundle$/;
 
 /** Reads one file out of a zip archive, or returns null. */
@@ -61,19 +62,42 @@ export function findBundleProblems(bundle, forStore) {
   return problems;
 }
 
+/** Google Play takes only bundles, and refuses the debug key. */
+export function findSignatureProblems(zip) {
+  const signature = readZipEntry(zip, SIGNATURE);
+  if (!readZipEntry(zip, /^BundleConfig\.pb$/)) {
+    return ['This is not an .aab file. Google Play needs one.'];
+  }
+  if (!signature) {
+    return ['The file is not signed.'];
+  }
+  return signature.includes('Android Debug')
+    ? ['It is signed with the debug key. Run scripts/make-upload-key.mjs.']
+    : [];
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const file = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
   if (!file) {
     console.error('Usage: node scripts/check-release.mjs <file> [--store]');
     process.exit(2);
   }
-  const bundle = readZipEntry(readFileSync(file), BUNDLE);
+  const forStore = process.argv.includes('--store');
+  const zip = readFileSync(file);
+  const bundle = readZipEntry(zip, BUNDLE);
   const problems = bundle
-    ? findBundleProblems(bundle, process.argv.includes('--store'))
+    ? findBundleProblems(bundle, forStore)
     : ['There is no JavaScript bundle inside. Is this a debug build?'];
+  if (forStore) {
+    problems.push(...findSignatureProblems(zip));
+  }
   problems.forEach((problem) => console.error(`FAIL  ${problem}`));
   if (problems.length === 0) {
-    console.log('PASS  No forbidden key inside.');
+    console.log(
+      forStore
+        ? 'PASS  Store key and upload signature are in place.'
+        : 'PASS  No forbidden key inside.'
+    );
   }
   process.exit(problems.length === 0 ? 0 : 1);
 }

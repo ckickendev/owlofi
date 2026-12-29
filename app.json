@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.openidear.owlofi",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#141a2e",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -57,7 +58,8 @@
       ],
       "expo-sqlite",
       "./plugins/withPurchaseActivity",
-      "./plugins/withShortNativePaths"
+      "./plugins/withShortNativePaths",
+      "./plugins/withStoreBuild"
     ],
     "experiments": {
       "typedRoutes": true,

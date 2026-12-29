@@ -199,3 +199,16 @@ Release build without a key:
 | Swiped away from Recents | PASS 2/2 when the app was really closed; two other swipes missed |
 
 Not tested: RevenueCat, Google Play, a real phone, TalkBack, iOS.
+
+### 2026-12-30 — Sprint 8 (clean emulator, Android 17, no audio output, NOT a real phone)
+
+| Check | Result |
+|---|---|
+| Android project made again from nothing, then `.aab` built | PASS: 88.6 MB with code maps, version from `app.json`, signed with a throwaway key |
+| `release:check --store` on that bundle, and on an `.apk` | PASS, and refused as it should |
+| Target API 36, 16 KB pages (58 native libraries in the Sprint 7 APK) | PASS |
+| Release build with a **made-up** store key | RevenueCat's SDK starts in the shrunk build, only after the Pro screen is opened. It is refused, the app says the store did not answer, and the preview goes on playing. |
+| Real 30-minute Drift in that build | PASS: "Only the rain now" |
+| Beta APK without a key, built last | 90.1 MB, debug key, every window plays in full |
+
+The throwaway key and its bundle were deleted. Not tested: a real store key, Google Play, a real phone. The screenshots still show small system icons in the status bar.

@@ -151,6 +151,13 @@ function OfferCard({ offer, now }: { offer: Offer; now: number }) {
       </Text>
       {remindAt > now ? <Reminder at={remindAt} /> : null}
       <Text style={styles.charge}>{describeCharge(offer, now)}</Text>
+      {yearly ? (
+        <Text style={styles.body}>
+          {Platform.OS === 'ios'
+            ? text.charge.howToCancelIos
+            : text.charge.howToCancel}
+        </Text>
+      ) : null}
       <Button
         kind={yearly ? 'lamp' : 'moon'}
         label={describeBuyButton(offer)}

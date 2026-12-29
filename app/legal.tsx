@@ -1,14 +1,22 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Page } from '../src/components/Page';
+import { SUPPORT_EMAIL } from '../src/contact';
 import { strings } from '../src/strings';
 import { colors, fontSize, spacing } from '../src/theme';
 
 const text = strings.legal;
 
+const sections = SUPPORT_EMAIL
+  ? [
+      ...text.sections,
+      { title: text.contact.title, body: text.contact.body(SUPPORT_EMAIL) },
+    ]
+  : text.sections;
+
 export default function LegalScreen() {
   return (
     <Page title={text.title} leave={text.back}>
-      {text.sections.map((section) => (
+      {sections.map((section) => (
         <View key={section.title} style={styles.section}>
           <Text accessibilityRole="header" style={styles.title}>
             {section.title}

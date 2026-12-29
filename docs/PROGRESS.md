@@ -70,3 +70,10 @@
 - Emulator: all flows with the pretend shop, and the release build without a key (see `docs/TEST-LOG.md`).
 - NOT done, needs the owner's accounts: any purchase through RevenueCat's Test Store or Google Play. The adapter `revenueCatStore.ts` has only run against a mock.
 - Remaining: `docs/PAYMENTS-SETUP.md` and the Sprint 7 section of `docs/HUMAN-TESTS.md`.
+
+## Sprint 8: Google Play — PREPARED (nothing uploaded)
+- New: `docs/PLAY-CONSOLE.md` (steps and prepared answers), `store/` (texts, pictures, privacy policy draft), `plugins/withStoreBuild.js`, `scripts/make-upload-key.mjs`, `scripts/check-store.mjs`, `src/contact.ts`.
+- Automated checks: `typecheck`, `lint`, `audio:check` and `test` PASS (24 suites / 190 tests).
+- A test bundle was built, signed with a throwaway key, checked and deleted. The real one needs the owner's upload key and RevenueCat key.
+- `npm run store:check` lists what is left: real sounds, a contact address, the blanks in the privacy policy.
+- Remaining, only the owner can do it: account, trademark search, key backup, products, closed test with 12 testers for 14 days.

@@ -235,6 +235,7 @@ describe('screens', () => {
     expect(getByRole('button', { name: strings.pro.terms })).toBeTruthy();
     expect(getByText(/On \w+ \d+, \d{4} you are charged €32.99/)).toBeTruthy();
     expect(getByText(/charged €54.99 today, once/)).toBeTruthy();
+    expect(getByText(/You can cancel any time in the/)).toBeTruthy();
     // No native reminders here, so it must not promise one.
     expect(getByText(strings.pro.reminder.off)).toBeTruthy();
     await fireEvent.press(getByRole('button', { name: 'Start 7 days free' }));

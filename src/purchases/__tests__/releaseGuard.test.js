@@ -9,22 +9,31 @@ const { findKeyProblem } = jest.requireActual(
   '../../../scripts/store-key'
 );
 
-/** A zip with one uncompressed file, enough to look like an .apk. */
-function zipOf(name, text) {
-  const data = Buffer.from(text, 'latin1');
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0);
-  local.writeUInt16LE(name.length, 26);
-  const central = Buffer.alloc(46);
-  central.writeUInt32LE(0x02014b50, 0);
-  central.writeUInt32LE(data.length, 20);
-  central.writeUInt16LE(name.length, 28);
+/** A zip with uncompressed files, enough to look like an .apk or .aab. */
+function zipOf(files) {
+  const parts = [];
+  const directory = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const label = Buffer.from(name);
+    const data = Buffer.from(text, 'latin1');
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(label.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt16LE(label.length, 28);
+    central.writeUInt32LE(offset, 42);
+    parts.push(local, label, data);
+    directory.push(central, label);
+    offset += 30 + label.length + data.length;
+  }
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(30 + name.length + data.length, 16);
-  const label = Buffer.from(name);
-  return Buffer.concat([local, label, data, central, label, end]);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, ...directory, end]);
 }
 
 describe('keys that must not be shipped', () => {
@@ -34,6 +43,21 @@ describe('keys that must not be shipped', () => {
     dir = mkdtempSync(path.join(tmpdir(), 'owlofi-'));
   });
   afterAll(() => rmSync(dir, { recursive: true }));
+
+  const check = (files, flags) => {
+    const file = path.join(dir, 'app.zip');
+    writeFileSync(file, zipOf(files));
+    try {
+      execFileSync(
+        process.execPath,
+        [path.join(root, 'scripts/check-release.mjs'), file, ...flags],
+        { stdio: 'pipe' }
+      );
+      return 0;
+    } catch (error) {
+      return error.status;
+    }
+  };
 
   it('stops a release bundle with a Test Store key', () => {
     expect(findKeyProblem(NAME, 'test_abc', true)).toContain('Test Store');
@@ -50,20 +74,20 @@ describe('keys that must not be shipped', () => {
     ['a secret key', `sk_${'a1'.repeat(14)}`, [], 1],
     ['words that touch', 'never_ask_againlinePropsHasChanged', [], 0],
     ['a store build without a key', 'hello', ['--store'], 1],
-    ['a store build', `goog_${'a'.repeat(28)}`, ['--store'], 0],
   ])('checks a finished app: %s', (_name, bundle, flags, exit) => {
-    const file = path.join(dir, 'app.apk');
-    writeFileSync(file, zipOf('assets/index.android.bundle', bundle));
-    let code = 0;
-    try {
-      execFileSync(
-        process.execPath,
-        [path.join(root, 'scripts/check-release.mjs'), file, ...flags],
-        { stdio: 'pipe' }
-      );
-    } catch (error) {
-      code = error.status;
-    }
-    expect(code).toBe(exit);
+    expect(check({ 'assets/index.android.bundle': bundle }, flags)).toBe(exit);
+  });
+
+  it.each([
+    ['signed with the upload key', 'CN=Owlofi upload key', 0],
+    ['signed with the debug key', 'CN=Android Debug', 1],
+    ['not signed', null, 1],
+  ])('checks a bundle for Google Play: %s', (_name, signature, exit) => {
+    const files = {
+      'base/assets/index.android.bundle': `goog_${'a'.repeat(28)}`,
+      'BundleConfig.pb': '',
+      ...(signature ? { 'META-INF/KEY.RSA': signature } : {}),
+    };
+    expect(check(files, ['--store'])).toBe(exit);
   });
 });

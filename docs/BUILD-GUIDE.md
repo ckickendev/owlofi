@@ -91,8 +91,8 @@ Best if you do not want to compile native C++/Gradle locally on Windows (or when
    .\gradlew.bat assembleRelease -PreactNativeArchitectures="arm64-v8a,x86_64"
    ```
    The file is `android/app/build/outputs/apk/release/app-release.apk`. Leaving out `x86_64` makes it smaller for real phones.
-3. This APK is signed with the debug key. That is fine for sending to testers directly, but Google Play needs a real key (Sprint 8), and testers will then have to uninstall the beta first.
+3. Until you have an upload key, this APK is signed with the debug key. That is fine for sending to testers directly. Google Play needs the upload key and a bundle: `docs/PLAY-CONSOLE.md`. Testers then have to uninstall the beta first.
 
 4. Run `npm run release:check -- android/app/build/outputs/apk/release/app-release.apk` before sending it. Keys and store builds: `docs/PAYMENTS-SETUP.md`.
 
-To redraw the icon and splash image, run `node scripts/make-icons.mjs`.
+To redraw the icon, the splash image and the store pictures, run `node scripts/make-icons.mjs`.

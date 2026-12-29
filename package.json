@@ -50,7 +50,8 @@
     "audio:placeholders": "node scripts/make-placeholders.mjs",
     "audio:prepare": "node scripts/prepare-audio.mjs",
     "audio:check": "node scripts/check-audio.mjs",
-    "release:check": "node scripts/check-release.mjs"
+    "release:check": "node scripts/check-release.mjs",
+    "store:check": "node scripts/check-store.mjs"
   },
   "private": true
 }

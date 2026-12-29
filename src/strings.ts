@@ -128,6 +128,10 @@ export const strings = {
     charge: {
       trial: (price: string, date: string) =>
         `You pay nothing today. On ${date} you are charged ${price}, then ${price} every year until you cancel. Cancel before ${date} and you pay nothing.`,
+      howToCancel:
+        'You can cancel any time in the Play Store app: your picture > Payments & subscriptions > Subscriptions.',
+      howToCancelIos:
+        'You can cancel any time in the Settings app: your name > Subscriptions.',
       yearly: (price: string) =>
         `You are charged ${price} today, then ${price} every year until you cancel.`,
       once: (price: string) =>
@@ -191,6 +195,11 @@ export const strings = {
   legal: {
     title: 'Terms and privacy',
     back: 'Back',
+    contact: {
+      title: 'Contact',
+      body: (address: string) =>
+        `Questions, or to have your purchase record deleted: ${address}`,
+    },
     sections: [
       {
         title: 'What you buy',

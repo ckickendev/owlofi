@@ -110,3 +110,15 @@ Log of important technical decisions and their rationale.
 - **`plugins/withShortNativePaths.js` adds the short Windows build path**, so `expo prebuild` no longer loses it.
 - **Fixed a fault from Sprint 6:** Back left the app from every screen, not only the first one, because our handler was asked before the router's.
 - **The terms and privacy text in `strings.legal` is an AI draft** and has to be read by the owner.
+
+## 2026-12-30 — Sprint 8: Ready for Google Play
+
+- **Prepared before real music, Gate 1 and Gate 2**, at the owner's request. Nothing was sent to Google. `npm run store:check` fails until the placeholders, the contact address and the blanks in the privacy policy are gone.
+- **The upload key is made by the owner** with `scripts/make-upload-key.mjs` and lives in the home folder, never in the project or in an AI chat. Release builds use it when it exists and fall back to the debug key for the beta.
+- **The version is read from `app.json` while building** (`plugins/withStoreBuild.js`), so raising `versionCode` does not need `expo prebuild` and a half-hour native build.
+- **Gradle bundles the JavaScript again when a key changes.** Before, an old bundle could be shipped with a new key.
+- **`release:check --store` also wants an `.aab` that is not signed with the debug key.**
+- **The Pro screen now says how to cancel** next to the price. Google's subscription policy asks for that before a trial starts.
+- **Health declaration: Sleep Management is suggested**, although Owlofi tracks nothing. Reasons are in `docs/PLAY-CONSOLE.md`.
+- **The random RevenueCat ID is declared as a device ID.** Neither Google nor RevenueCat says how to declare it, and declaring too much is the safe side.
+- **Store pictures are drawn by `scripts/make-icons.mjs`; screenshots are real captures** from the release build, without added text.

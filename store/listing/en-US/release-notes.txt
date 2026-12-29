@@ -1,0 +1,4 @@
+The first version of Owlofi.
+• Four night windows, each with its own music and sounds
+• "I'm going to bed" turns music into rain, rails, fire or a far-off city
+• Plays with the screen off, with a timer that fades out

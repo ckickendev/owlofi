@@ -1,5 +1,6 @@
 /**
- * Draws the app icon and splash image from the Owlofi owl.
+ * Draws the app icon, the splash image and the Google Play pictures from the
+ * Owlofi owl.
  * Needs Microsoft Edge or Chrome: set BROWSER to its path if it is not found.
  *
  *   node scripts/make-icons.mjs
@@ -10,12 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const OUT = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'assets',
-  'images'
-);
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = path.join(ROOT, 'assets', 'images');
+const STORE = path.join(ROOT, 'store', 'listing', 'en-US');
 const SIZE = 1024;
 
 const BROWSERS = [
@@ -74,13 +72,49 @@ const NIGHT = `
 const place = (art, scale, cx, cy) =>
   `<g transform="translate(${SIZE / 2} ${SIZE / 2}) scale(${scale}) translate(${-cx} ${-cy})">${art}</g>`;
 
+const square = (art, size = SIZE) => ({ width: size, height: size, art });
+
+const RAIN = Array.from({ length: 46 }, (_, i) => {
+  const x = (i * 389) % 1024;
+  const y = (i * 211) % 430;
+  return `<path d="M${x} ${y}l-5 ${20 + ((i * 7) % 22)}"/>`;
+}).join('');
+
+// Google Play may cover the edges, so everything that matters is in the middle.
+const FEATURE = `
+  <defs><radialGradient id="f" cx="70%" cy="70%" r="75%">
+    <stop offset="0" stop-color="#4a3f45"/><stop offset=".55" stop-color="#1c2440"/>
+    <stop offset="1" stop-color="#141a2e"/>
+  </radialGradient></defs>
+  <rect width="1024" height="500" fill="url(#f)"/>
+  <g stroke="#93a9dd" stroke-width="2.5" stroke-linecap="round" opacity=".35">${RAIN}</g>
+  <rect y="432" width="1024" height="68" fill="#0d1222"/>
+  <g transform="translate(700 262) scale(1.9) translate(-500 -312)">${OWL}${FEET}</g>
+  <text x="120" y="248" fill="#ece8df" font-family="Segoe UI, Arial, sans-serif"
+    font-size="92" font-weight="600">Owlofi</text>
+  <text x="124" y="306" fill="#b3b6c6" font-family="Segoe UI, Arial, sans-serif"
+    font-size="30">Night music that fades into rain</text>`;
+
 const IMAGES = {
-  'icon.png': NIGHT + place(OWL, 5.2, 500, 304),
+  [path.join(OUT, 'icon.png')]: square(NIGHT + place(OWL, 5.2, 500, 304)),
   // Launchers may cut everything outside the middle 66% of the adaptive icon.
-  'android-icon-background.png': NIGHT,
-  'android-icon-foreground.png': place(OWL, 3.7, 500, 304),
-  'android-icon-monochrome.png': place(OWL_MONO, 3.7, 500, 304),
-  'splash-icon.png': place(OWL + FEET, 5, 500, 312),
+  [path.join(OUT, 'android-icon-background.png')]: square(NIGHT),
+  [path.join(OUT, 'android-icon-foreground.png')]: square(
+    place(OWL, 3.7, 500, 304)
+  ),
+  [path.join(OUT, 'android-icon-monochrome.png')]: square(
+    place(OWL_MONO, 3.7, 500, 304)
+  ),
+  [path.join(OUT, 'splash-icon.png')]: square(place(OWL + FEET, 5, 500, 312)),
+  [path.join(STORE, 'icon.png')]: square(
+    `<g transform="scale(.5)">${NIGHT}${place(OWL, 5.2, 500, 304)}</g>`,
+    512
+  ),
+  [path.join(STORE, 'feature-graphic.png')]: {
+    width: 1024,
+    height: 500,
+    art: FEATURE,
+  },
 };
 
 const browser = BROWSERS.find((file) => file && existsSync(file));
@@ -89,11 +123,12 @@ if (!browser) {
 }
 const temp = mkdtempSync(path.join(os.tmpdir(), 'owlofi-icons-'));
 try {
-  for (const [name, art] of Object.entries(IMAGES)) {
+  for (const [file, { width, height, art }] of Object.entries(IMAGES)) {
+    const name = path.basename(file);
     const page = path.join(temp, `${name}.html`);
     writeFileSync(
       page,
-      `<style>body{margin:0}svg{display:block}</style><svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}">${art}</svg>`
+      `<style>body{margin:0}svg{display:block}</style><svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${art}</svg>`
     );
     execFileSync(
       browser,
@@ -104,8 +139,8 @@ try {
         '--force-device-scale-factor=1',
         '--default-background-color=00000000',
         `--user-data-dir=${path.join(temp, 'profile')}`,
-        `--window-size=${SIZE},${SIZE}`,
-        `--screenshot=${path.join(OUT, name)}`,
+        `--window-size=${width},${height}`,
+        `--screenshot=${file}`,
         pathToFileURL(page).href,
       ],
       { stdio: 'ignore' }
