@@ -1,10 +1,19 @@
-import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import {
+  Clipboard,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, IconButton } from '../src/components/Button';
+import { buildDiagnostics } from '../src/diagnostics';
+import { appVersion, getPhoneInfo } from '../src/phoneInfo';
 import { getAvailableScenes } from '../src/scenes/scenes';
+import { usePlayerStore } from '../src/state/playerStore';
 import { strings } from '../src/strings';
 import { colors, fontSize, spacing } from '../src/theme';
 
@@ -49,6 +58,8 @@ export default function SettingsScreen() {
           <Text style={styles.body}>{text.privacy.body}</Text>
         </Section>
 
+        <DiagnosticsSection />
+
         <Section title={text.licences.title}>
           {getAvailableScenes().map((scene) => (
             <View key={scene.id} style={styles.credits}>
@@ -63,24 +74,49 @@ export default function SettingsScreen() {
         </Section>
 
         <Text style={styles.body}>
-          {`${text.version} ${Constants.expoConfig?.version ?? '-'}`}
+          {`${text.version} ${appVersion}`}
         </Text>
         {__DEV__ ? (
           <>
-          <Button
-            kind="outline"
-            label={text.debug}
-            onPress={() => router.push('/debug')}
-          />
-          <Button
-            kind="outline"
-            label={text.preview}
-            onPress={() => router.push('/scene-preview')}
-          />
+            <Button
+              kind="outline"
+              label={text.debug}
+              onPress={() => router.push('/debug')}
+            />
+            <Button
+              kind="outline"
+              label={text.preview}
+              onPress={() => router.push('/scene-preview')}
+            />
           </>
         ) : null}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function DiagnosticsSection() {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await usePlayerStore.getState().refreshSessionLogs();
+    const sessions = usePlayerStore.getState().sessionLogs;
+    Clipboard.setString(
+      buildDiagnostics(getPhoneInfo(), sessions, Date.now())
+    );
+    setCopied(true);
+  };
+  return (
+    <Section title={text.diagnostics.title}>
+      <Text style={styles.body}>{text.diagnostics.body}</Text>
+      <Button
+        kind="outline"
+        label={text.diagnostics.copy}
+        onPress={() => void copy()}
+      />
+      <Text accessibilityLiveRegion="polite" style={styles.body}>
+        {copied ? text.diagnostics.copied : ''}
+      </Text>
+    </Section>
   );
 }
 

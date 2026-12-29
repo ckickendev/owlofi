@@ -73,3 +73,24 @@ Log of important technical decisions and their rationale.
 - **Loudness is matched by LUFS per role** (music -17, pad -19, ambience -17.5, peak at most 0.8) instead of RMS, so windows stay equally loud. The rain files came out about 2 dB quieter than before.
 - **`check-audio` guards the limits:** missing files, loudness more than 1.5 LUFS off, or more than 160 MB of decoded sound in one window fail the check.
 - **Known gap:** clipping in mono recordings is not flagged, because conversion to stereo lowers the level first. "VERY LOUD" is still reported.
+
+## 2026-12-28 — Sprint 6: Hardening before the beta
+
+- **Started while Gate 1 is still open and with placeholder sound**, at the owner's request. Gate 2 needs both real music and a real phone.
+- **Review against `PROJECT.md`, serious problems (each first reproduced by a test in `badSituations.test.ts`, then fixed):**
+  - Changing windows while files were loading: the overtaken start finished late and tore down the new window, which then showed "playing" in silence. A start now only tears down a context it still owns.
+  - A call or unplugged headphones while loading: the app ended up "playing" with a suspended context. The request is now remembered and applied when loading ends.
+  - Stop just as playback began could bring the notification back and leave the log open. Every step after an `await` now checks whether it is outdated, and so does the notification.
+  - Picking a window while another was stopping could switch the audio session off under the new one.
+  - A call that arrived during the 1-second Pause fade restarted the sound after the call.
+- **Smaller problems fixed:** the log lost the track count of a window that was switched away; failed starts were not logged; two log writes at once could overwrite each other; pausing twice before a track change moved the place in the track; screen readers read each slider twice.
+- **At most three files are decoded at once (`decodeAsset.ts`):** A running decode cannot be cancelled and holds a whole file in memory, so quick switching used to pile them up. Abandoned files that are still waiting are skipped.
+- **The log keeps 100 entries instead of 30**, because each change of window is one entry and diagnostics cover 7 days.
+- **"Copy diagnostics" uses `Clipboard` from React Native itself**, so there is no new dependency. React Native plans to remove it; `expo-clipboard` is the replacement when that happens.
+- **Headphones:** In `react-native-audio-api` 1.0.3 `MediaSessionManager.kt` always registers `DeviceChangeListener`, so `OldDeviceUnavailable` does not need `inCommunication`. Removing any other audio device also pauses, which is the safe side. Android may move the sound to the speaker slightly before this event, so listening for a short leak on a real phone is still needed.
+- **Icon and splash are drawn by `scripts/make-icons.mjs`** from the same shapes as `Owl.tsx`. Expo's template images are gone.
+- **Removed `expo-image`, `expo-web-browser` and `expo-device`:** unused, and not in the `PROJECT.md` table.
+- **Not changed:** `AudioEngine.ts` and `trackRotation.ts` are far over the 200-line guideline. Splitting them now would risk new faults right before the beta, for no benefit to testers.
+- **Swiping the app away needs a small native module (`modules/app-closed`):** `stopWithTask` does stop the service, but `ForegroundServiceManager` in the audio library starts it again because the notification still exists, so the sound went on with no app to stop it. The module reports a finishing activity to JavaScript, which stops playback normally. Screens that Android destroys to save memory are not finishing, so the music goes on through those. It is local code, not a new dependency.
+- **Back on the first screen now sends the app to the background** instead of finishing it, because finishing looks the same as being swiped away and would stop the music.
+- **The release build no longer asks for `SYSTEM_ALERT_WINDOW`, `VIBRATE` or storage**, which came from the Expo template, and `allowBackup` is off. Android could otherwise copy the playback log to the owner's cloud backup, against "data stays on this phone". `ACCESS_LOCAL_NETWORK` in the Android 17 permission list is not in our manifest; the system adds it.

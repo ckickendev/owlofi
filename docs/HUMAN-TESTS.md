@@ -22,7 +22,7 @@ See full step-by-step instructions and `adb` commands in `docs/OVERNIGHT-TEST.md
 - [ ] First-play notification permission: verify 1-sentence explanation appears before OS prompt; verify denying permission still allows playback; verify media notification shows Play/Pause + scene name + mode name (no seek controls) and stays 2-way synced with app UI.
 - [ ] 30 minutes with screen locked and charger unplugged: audio keeps running and `Track switches` increases (automatic track rotation works under lock screen).
 - [ ] Incoming phone call / audio interruption: audio pauses (`interrupted`), resumes automatically only when OS allows and user did not press Pause/Stop during interruption.
-- [ ] Unplug wired headphones / disconnect Bluetooth earbuds: audio pauses immediately and phone speaker makes NO sound. (**Note:** if `routeChange` does not fire on Android without `inCommunication`, log FAIL in `docs/TEST-LOG.md` so we add an Android `ACTION_AUDIO_BECOMING_NOISY` Expo module.)
+- [ ] Unplug wired headphones / disconnect Bluetooth earbuds: audio pauses immediately and phone speaker makes NO sound. (The library source shows the event is always sent. If the speaker still makes a short sound first, log FAIL in `docs/TEST-LOG.md` so we add `ACTION_AUDIO_BECOMING_NOISY`.)
 - [ ] 1-hour sleep timer: fades smoothly over final 60s, dismisses media notification, returns to `idle`, logs reason `timer`.
 - [ ] Swipe Owlofi away from Recents: stops completely with no lingering foreground service.
 - [ ] **GATE 1:** Two consecutive nights, each at least 7 hours on a real Android phone, without stopping unexpectedly. Record both nights in `docs/TEST-LOG.md`.
@@ -56,3 +56,17 @@ See full step-by-step instructions and `adb` commands in `docs/OVERNIGHT-TEST.md
 - [ ] Switch between windows: they feel equally loud.
 - [ ] Listen to one full Drift in each of the four windows.
 - [ ] On a phone, time from tapping a window to hearing sound (write it down).
+
+## Sprint 6: Before the beta (release build, real phone)
+
+- [ ] Repeat every Sprint 2 and Sprint 3 item above with the release APK, not the development build.
+- [ ] Unplug wired headphones, then switch off Bluetooth earbuds, while playing: it pauses, and not even a short burst comes from the speaker.
+- [ ] Swipe Owlofi away from Recents while playing: the sound stops and the notification disappears.
+- [ ] Press Back until you leave the app while playing: the sound goes on.
+- [ ] 8 hours with the screen locked and no charger: write down the battery level before and after.
+- [ ] Time from tapping a window to hearing sound: write it down (about 5.5 s on the emulator).
+- [ ] Turn on TalkBack and go through all screens: the reading order makes sense and each slider is read once.
+- [ ] `Settings > Copy diagnostics`, paste into a message: the last nights are right.
+- [ ] The icon and the opening screen look right.
+
+**GATE 2 (the owner decides):** you use it for 5 nights; 5 people who already play music at night use it for 7 nights with `docs/BETA-GUIDE.md`; at least 3 of them open it on 4 or more nights and say they would pay.

@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { Clipboard } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import PickWindowScreen from '../../app/index';
 import PlayerScreen from '../../app/player';
@@ -57,6 +58,7 @@ jest.mock('../audio/AudioEngine', () => ({
     goToSleep: jest.fn(),
     backToMusic: jest.fn(),
     setDriftMinutes: jest.fn(),
+    getSessionLogs: jest.fn(async () => []),
     checkNotificationPermission: jest.fn(async () => 'Granted'),
     subscribe: jest.fn(() => () => undefined),
   },
@@ -235,5 +237,19 @@ describe('screens', () => {
     expect(getByText('Samsung')).toBeTruthy();
     expect(getByText(strings.settings.privacy.body)).toBeTruthy();
     expect(getAllByText(/License: /)).toHaveLength(20);
+  });
+
+  it('copies the diagnostics and says so', async () => {
+    const setString = jest
+      .spyOn(Clipboard, 'setString')
+      .mockImplementation(() => undefined);
+    const { getByText } = await show(<SettingsScreen />);
+    await act(async () => {
+      fireEvent.press(getByText(strings.settings.diagnostics.copy));
+    });
+    expect(setString).toHaveBeenCalledWith(
+      expect.stringContaining('Owlofi diagnostics')
+    );
+    expect(getByText(strings.settings.diagnostics.copied)).toBeTruthy();
   });
 });

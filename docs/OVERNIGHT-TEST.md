@@ -37,7 +37,7 @@
    - Plug in wired headphones or connect Bluetooth earbuds, start playback.
    - Unplug headphones / turn off Bluetooth.
    - **Expected:** audio pauses immediately; phone speaker must NOT make sound.
-   - **Known Sprint 2 risk:** `react-native-audio-api`'s `routeChange` on Android may not fire outside `inCommunication` mode. If unplugging headphones on your real phone does NOT pause playback, record `FAIL` in `docs/TEST-LOG.md` and report back so we can add the dedicated Android `ACTION_AUDIO_BECOMING_NOISY` Expo local module (never enable `inCommunication`).
+   - **Remaining risk:** the library always reports the unplug, but Android may move the sound to the speaker a moment earlier. If you hear even a short burst from the speaker, record `FAIL` in `docs/TEST-LOG.md` so we can add a dedicated Android `ACTION_AUDIO_BECOMING_NOISY` listener (never enable `inCommunication`).
 6. **1-hour sleep timer:**
    - Set Sleep timer to **1h**, press **Play**, note `Ends at`.
    - Confirm gentle 60-second fade-out into silence at `Ends at`, notification dismissed, app returns to `idle`, and Overnight log shows reason `timer`.

@@ -47,3 +47,6 @@ scripts/raw/
 
 # original recordings, prepared into assets/audio
 audio-source/
+
+# build output of local native modules
+modules/*/android/build/

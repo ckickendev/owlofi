@@ -112,6 +112,10 @@ export class AudioEngine {
   private sleepTimerHandle: AudioTimerHandle | null = null;
   private wasPlayingBeforeInterruption = false;
   private userStoppedDuringInterruption = false;
+  /** The user pressed Pause or Stop and the sound is still fading out. */
+  private halting = false;
+  /** Something asked for silence while files were loading. */
+  private holdAfterStart: 'paused' | 'interrupted' | null = null;
   private listeners = new Set<EngineListener>();
 
   constructor(options: AudioEngineOptions = {}) {
@@ -189,6 +193,7 @@ export class AudioEngine {
   ): Promise<void> {
     if (
       this.sceneId === sceneId &&
+      !this.halting &&
       (this.state === 'starting' || this.state === 'playing')
     ) {
       this.changeMode(mode);
@@ -197,6 +202,9 @@ export class AudioEngine {
 
     const switching = this.context !== null && this.state === 'playing';
     const opId = ++this.operationId;
+    const previousTrackSwitches = this.trackSwitchCount;
+    this.halting = false;
+    this.holdAfterStart = null;
 
     if (initialLevels) {
       this.levels = {
@@ -227,7 +235,10 @@ export class AudioEngine {
       }
     }
 
-    await this.logger.endSession('user', this.trackSwitchCount);
+    await this.logger.endSession('user', previousTrackSwitches);
+    if (this.isStale(opId)) {
+      return;
+    }
     await this.teardownGraph();
     if (this.isStale(opId)) {
       return;
@@ -247,7 +258,7 @@ export class AudioEngine {
         await context.resume();
       }
       if (this.isStale(opId)) {
-        await this.teardownGraph();
+        await this.teardownIfOwned(context);
         return;
       }
 
@@ -296,12 +307,15 @@ export class AudioEngine {
       ]);
 
       if (this.isStale(opId)) {
-        await this.teardownGraph();
+        await this.teardownIfOwned(context);
         return;
       }
 
-      const fadeInSec = switching ? this.switchInSec : this.startFadeSec;
-      rampParamSmoothly(masterGain.gain, 1.0, context.currentTime, fadeInSec);
+      const hold = this.takeHoldAfterStart();
+      if (!hold) {
+        const fadeInSec = switching ? this.switchInSec : this.startFadeSec;
+        rampParamSmoothly(masterGain.gain, 1.0, context.currentTime, fadeInSec);
+      }
       this.state = 'playing';
 
       const drift = new DriftController({
@@ -333,25 +347,56 @@ export class AudioEngine {
         () => this.trackSwitchCount,
         clock
       );
-      await this.syncNotification('playing');
+      if (this.isStale(opId)) {
+        return;
+      }
+      if (hold) {
+        await this.silenceNow(hold);
+        return;
+      }
+      await this.syncNotification(this.isAudible() ? 'playing' : 'paused');
       this.emit();
     } catch (error) {
       if (this.isStale(opId)) {
-        await this.teardownGraph();
+        await this.teardownIfOwned(context);
         return;
       }
-      await this.teardownGraph();
-      await this.background.hideNotification();
-      await this.background.deactivateSession();
-      this.state = 'error';
-      this.errorMessage =
-        error instanceof Error ? error.message : 'Failed to start playback';
-      await this.logger.endSession('error', this.trackSwitchCount);
-      this.emit();
+      await this.failStart(opId, sceneId, error);
     }
   }
 
+  private async failStart(
+    opId: number,
+    sceneId: SceneId,
+    error: unknown
+  ): Promise<void> {
+    const message =
+      error instanceof Error ? error.message : 'Failed to start playback';
+    console.warn(`[Owlofi] could not start ${sceneId}: ${message}`);
+    await this.teardownGraph();
+    await this.logger.startSession(sceneId, this.mode, () => 0);
+    await this.logger.endSession('error', this.trackSwitchCount);
+    if (this.isStale(opId)) {
+      return;
+    }
+    await this.background.hideNotification();
+    if (this.isStale(opId)) {
+      return;
+    }
+    await this.background.deactivateSession();
+    if (this.isStale(opId)) {
+      return;
+    }
+    this.state = 'error';
+    this.errorMessage = message;
+    this.emit();
+  }
+
   public async pause(): Promise<void> {
+    if (this.state === 'starting') {
+      this.holdAfterStart = 'paused';
+      return;
+    }
     if (this.state === 'interrupted') {
       this.userStoppedDuringInterruption = true;
       this.wasPlayingBeforeInterruption = false;
@@ -364,7 +409,11 @@ export class AudioEngine {
     if (this.state !== 'playing' || !this.context) {
       return;
     }
+    if (this.halting) {
+      return;
+    }
     const opId = this.operationId;
+    this.halting = true;
     this.userStoppedDuringInterruption = true;
     this.wasPlayingBeforeInterruption = false;
     this.logger.stopHeartbeat();
@@ -377,8 +426,12 @@ export class AudioEngine {
     }
     this.clock?.cancelAll();
     if (this.context.state === 'running') {
-      await this.context.suspend();
+      await this.context.suspend().catch(() => {});
     }
+    if (this.isStale(opId)) {
+      return;
+    }
+    this.halting = false;
     this.state = 'paused';
     void this.logger.recordHeartbeat();
     await this.syncNotification('paused');
@@ -697,26 +750,24 @@ export class AudioEngine {
 
   private async handleInterruption(event: InterruptionEvent): Promise<void> {
     if (event.type === 'began') {
-      if (this.state !== 'playing' && this.state !== 'starting') {
+      if (this.state === 'starting') {
+        this.holdAfterStart ??= 'interrupted';
         return;
       }
-      this.wasPlayingBeforeInterruption = true;
-      this.userStoppedDuringInterruption = false;
-      this.logger.stopHeartbeat();
-      this.cancelSleepTimerSchedule();
-      this.drift?.pause();
-      this.musicRotator?.pause();
-      this.clock?.cancelAll();
-      if (this.context && this.context.state === 'running') {
-        await this.context.suspend().catch(() => {});
+      // Pause or Stop is already on its way; the user's choice wins.
+      if (this.state !== 'playing' || this.halting) {
+        return;
       }
-      this.state = 'interrupted';
-      void this.logger.recordHeartbeat();
-      await this.syncNotification('paused');
-      this.emit();
+      await this.silenceNow('interrupted');
       return;
     }
 
+    if (this.state === 'starting') {
+      if (this.holdAfterStart === 'interrupted' && event.shouldResume) {
+        this.holdAfterStart = null;
+      }
+      return;
+    }
     if (this.state !== 'interrupted') {
       return;
     }
@@ -736,27 +787,68 @@ export class AudioEngine {
     if (event.reason !== 'OldDeviceUnavailable') {
       return;
     }
-    if (this.state !== 'playing' && this.state !== 'starting') {
+    if (this.state === 'starting') {
+      this.holdAfterStart = 'paused';
+      this.muteNow(); // The previous window may still be fading out
       return;
     }
+    if (this.state !== 'playing') {
+      return;
+    }
+    if (this.halting) {
+      this.muteNow();
+      return;
+    }
+    await this.silenceNow('paused');
+  }
 
+  /** Cuts the sound without a fade, for a call or unplugged headphones. */
+  private async silenceNow(next: 'paused' | 'interrupted'): Promise<void> {
+    const opId = this.operationId;
+    this.wasPlayingBeforeInterruption = next === 'interrupted';
+    this.userStoppedDuringInterruption = false;
+    this.state = next;
     this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
     this.drift?.pause();
     this.musicRotator?.pause();
     this.clock?.cancelAll();
+    this.muteNow();
+    if (this.context && this.context.state === 'running') {
+      await this.context.suspend().catch(() => {});
+    }
+    if (this.isStale(opId)) {
+      return;
+    }
+    if (this.isAudible()) {
+      // The call ended before the context had finished suspending.
+      await this.context?.resume().catch(() => {});
+      return;
+    }
+    if (this.state !== next) {
+      return;
+    }
+    void this.logger.recordHeartbeat();
+    await this.syncNotification('paused');
+    this.emit();
+  }
+
+  private muteNow(): void {
     if (this.context && this.masterGain) {
       const nowCtx = this.context.currentTime;
       this.masterGain.gain.cancelScheduledValues(nowCtx);
       this.masterGain.gain.setValueAtTime(0, nowCtx);
     }
-    if (this.context && this.context.state === 'running') {
-      await this.context.suspend().catch(() => {});
-    }
-    this.state = 'paused';
-    void this.logger.recordHeartbeat();
-    await this.syncNotification('paused');
-    this.emit();
+  }
+
+  private takeHoldAfterStart(): 'paused' | 'interrupted' | null {
+    const hold = this.holdAfterStart;
+    this.holdAfterStart = null;
+    return hold;
+  }
+
+  private isAudible(): boolean {
+    return this.state === 'playing';
   }
 
   private scheduleSleepTimer(): void {
@@ -820,6 +912,8 @@ export class AudioEngine {
   ): Promise<void> {
     const opId = ++this.operationId;
     const wasPlaying = this.state === 'playing';
+    this.halting = true;
+    this.holdAfterStart = null;
     this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
 
@@ -841,10 +935,21 @@ export class AudioEngine {
       return;
     }
 
-    await this.background.hideNotification();
-    await this.background.deactivateSession();
+    // A new window may be picked during any of these steps and then owns it all.
     await this.logger.endSession(reason, this.trackSwitchCount);
+    if (this.isStale(opId)) {
+      return;
+    }
+    await this.background.hideNotification();
+    if (this.isStale(opId)) {
+      return;
+    }
+    await this.background.deactivateSession();
+    if (this.isStale(opId)) {
+      return;
+    }
 
+    this.halting = false;
     this.state = 'idle';
     this.currentTrackId = null;
     this.currentTrackName = null;
@@ -888,6 +993,15 @@ export class AudioEngine {
     );
     if (durationSec > 0) {
       await this.clock.waitFor(durationSec);
+    }
+  }
+
+  /** A start that was overtaken must not tear down the window that replaced it. */
+  private async teardownIfOwned(context: AudioContext): Promise<void> {
+    if (this.context === context) {
+      await this.teardownGraph();
+    } else if (context.state !== 'closed') {
+      await context.close().catch(() => {});
     }
   }
 

@@ -92,7 +92,13 @@ export const strings = {
     },
     privacy: {
       title: 'Privacy',
-      body: 'Your levels, last window and playback log stay on this phone. Owlofi has no account and no tracking, and never uses the microphone.',
+      body: 'Your levels, last window and playback log stay on this phone. Owlofi has no account and no tracking, and never uses the microphone. Nothing is sent anywhere.',
+    },
+    diagnostics: {
+      title: 'Something went wrong?',
+      body: 'Copy a short report with your app version, phone model, Android version and the last 7 nights of playback. It is only copied. You choose where to paste it.',
+      copy: 'Copy diagnostics',
+      copied: 'Copied. Paste it into a message when you are ready.',
     },
     licences: { title: 'Sound credits', licence: 'License' },
     version: 'Version',

@@ -53,3 +53,12 @@
 - Emulator: 20 window switches without memory growth, and Drift to the end in every window (see `docs/TEST-LOG.md`).
 - Open: starting a window took about 6 s on the emulator (debug build). Measure on a phone before deciding whether to change loading.
 - Remaining: 12 tracks, 4 pads and 4 ambiences with source and licence, listening to all of them, a measured release size, and the Sprint 5 section of `docs/HUMAN-TESTS.md`.
+
+## Sprint 6: Hardening — CODE DONE (Gate 1, Gate 2 and real-device tests pending)
+- Started at the owner's request while Gate 1 is still open and real music is missing.
+- Review against `PROJECT.md`: serious playback faults found, reproduced by tests and fixed (list in `docs/DECISIONS.md`). No known serious fault is left in what could be tested.
+- New: `src/audio/decodeAsset.ts`, `src/audio/appClosed.ts`, `modules/app-closed/` (native), `src/diagnostics.ts`, `src/phoneInfo.ts`, `scripts/make-icons.mjs`, owl icon and splash, `docs/BETA-GUIDE.md`.
+- Automated checks: `typecheck` PASS, `lint` PASS, `audio:check` PASS, `test` PASS (18 suites / 121 tests).
+- Release build tested on an emulator (see `docs/TEST-LOG.md`). Debug screens are closed there.
+- Open: starting a window takes about 5.5 s on the emulator.
+- Remaining before testers get it: real music with licences, the Sprint 6 section of `docs/HUMAN-TESTS.md`, Gate 1 on a real phone.

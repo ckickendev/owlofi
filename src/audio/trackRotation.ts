@@ -6,6 +6,7 @@ import type {
   GainNode,
 } from 'react-native-audio-api';
 import type { AudioClock, AudioTimerHandle } from './audioClock';
+import { decodeAsset } from './decodeAsset';
 import { rampParamSmoothly, releaseSourceNode } from './layers';
 import { SLIDER_RAMP_SEC } from './levels';
 import type { AudioAssetSpec } from './types';
@@ -121,8 +122,12 @@ export class TrackRotator {
     }
 
     const spec = this.tracks[0];
-    const buffer = await this.context.decodeAudioData(spec.assetModule);
-    if (this.disposed) {
+    const buffer = await decodeAsset(
+      this.context,
+      spec.assetModule,
+      () => !this.disposed
+    );
+    if (!buffer) {
       return spec;
     }
 
@@ -461,7 +466,8 @@ export class TrackRotator {
       source,
       fadeGain,
       buffer,
-      startedAtCtxTime: when,
+      // Counted from the loop start, so a restarted slot keeps its real phase.
+      startedAtCtxTime: when - (offsetSec - spec.loopStartSec),
     };
   }
 
@@ -483,10 +489,13 @@ export class TrackRotator {
     );
     const nextSpec = this.tracks[nextIndex];
 
-    const job = this.context
-      .decodeAudioData(nextSpec.assetModule)
+    const job = decodeAsset(
+      this.context,
+      nextSpec.assetModule,
+      () => !this.disposed
+    )
       .then((buffer): PreloadedTrack | null => {
-        if (this.disposed) {
+        if (!buffer) {
           return null;
         }
         const item: PreloadedTrack = {
@@ -497,7 +506,11 @@ export class TrackRotator {
         this.preloaded = item;
         return item;
       })
-      .catch(() => null)
+      .catch((error: unknown) => {
+        // The current track keeps looping and another one is tried later.
+        console.warn(`[Owlofi] could not load ${nextSpec.id}`, error);
+        return null;
+      })
       .finally(() => {
         if (this.preloadInFlight === job) {
           this.preloadInFlight = null;

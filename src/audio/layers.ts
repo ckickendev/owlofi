@@ -6,6 +6,7 @@ import type {
   AudioParam,
   GainNode,
 } from 'react-native-audio-api';
+import { decodeAsset } from './decodeAsset';
 import { SLIDER_RAMP_SEC } from './levels';
 import type { AudioAssetSpec } from './types';
 
@@ -97,8 +98,12 @@ export class LoopingLayer {
     spec: AudioAssetSpec,
     startTime?: number
   ): Promise<void> {
-    const decoded = await this.context.decodeAudioData(spec.assetModule);
-    if (this.disposed) {
+    const decoded = await decodeAsset(
+      this.context,
+      spec.assetModule,
+      () => !this.disposed
+    );
+    if (!decoded) {
       return;
     }
 

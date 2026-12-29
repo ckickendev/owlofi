@@ -5,6 +5,7 @@ import {
   type PermissionStatus,
   type PlaybackControlName,
 } from 'react-native-audio-api';
+import { onAppClosed } from './appClosed';
 import type { PlaybackMode } from './types';
 
 export type InterruptionEvent = Parameters<
@@ -51,9 +52,11 @@ function formatModeArtist(mode: PlaybackMode): string {
 }
 
 export class NativeBackgroundSession implements BackgroundSessionController {
-  private subscriptions: AudioEventSubscription[] = [];
+  private subscriptions: { remove: () => void }[] = [];
   private controlsConfigured = false;
   private attached = false;
+  /** Goes up with every show or hide, so an older one knows it is outdated. */
+  private notificationTurn = 0;
 
   public attach(callbacks: BackgroundCallbacks): void {
     if (this.attached) {
@@ -105,6 +108,8 @@ export class NativeBackgroundSession implements BackgroundSessionController {
         callbacks.onStop
       )
     );
+    // Android stops the service here, but the audio library starts it again.
+    this.subscriptions.push(onAppClosed(callbacks.onStop));
   }
 
   public detach(): void {
@@ -136,6 +141,8 @@ export class NativeBackgroundSession implements BackgroundSessionController {
     mode: PlaybackMode;
     state: 'playing' | 'paused';
   }): Promise<void> {
+    const turn = ++this.notificationTurn;
+    const outdated = () => turn !== this.notificationTurn;
     try {
       const content = {
         title: info.sceneName,
@@ -145,13 +152,17 @@ export class NativeBackgroundSession implements BackgroundSessionController {
       };
       await PlaybackNotificationManager.show(content);
 
-      if (!this.controlsConfigured) {
-        this.controlsConfigured = true;
+      if (!this.controlsConfigured && !outdated()) {
         await PlaybackNotificationManager.enableControl('play', true);
         await PlaybackNotificationManager.enableControl('pause', true);
         for (const control of DISABLED_CONTROLS) {
           await PlaybackNotificationManager.enableControl(control, false);
         }
+        // Showing again after a hide would leave a notification for no sound.
+        if (outdated()) {
+          return;
+        }
+        this.controlsConfigured = true;
         // On Android enableControl() only reaches the media session on the next
         // full show(). Without this, lock-screen and headset buttons do nothing.
         await PlaybackNotificationManager.show(content);
@@ -162,6 +173,7 @@ export class NativeBackgroundSession implements BackgroundSessionController {
   }
 
   public async hideNotification(): Promise<void> {
+    this.notificationTurn += 1;
     this.controlsConfigured = false;
     try {
       await PlaybackNotificationManager.hide();

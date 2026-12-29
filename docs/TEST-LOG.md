@@ -134,3 +134,36 @@ An earlier run on `emulator-5554` was thrown away: that emulator was overloaded 
 App size: the last release APK (x86_64 + arm64) was 78 MB. The new files add about 12.7 MB, so about 91 MB is expected. This is an estimate; no new release build was made.
 
 Not tested: a real phone, how anything sounds, a real 30-minute Drift, a broken file on a device (automated test only).
+
+### 2026-12-28/29 — Sprint 6 release build (clean emulator, Android 17, no audio output, NOT a real phone)
+
+Release APK, placeholder sounds. Nobody listened. Items marked * ran on earlier Sprint 6 release builds; after them only permissions, cloud backup, swiping away and Back changed.
+
+| Measure | Result |
+|---|---|
+| APK size (arm64 + x86_64) | 87.3 MB, measured (target under 120 MB) |
+| Opening the app after a forced stop * | 0.58-0.66 s in 5 tries (Android's `TotalTime`) |
+| Tap to `PLAYING` * | 5.4 s for the first play, 5.1-6.1 s per switch, including the script's own delay. Still slow. |
+| Memory over 20 window switches * | 20/20 right window, no steady growth: 257-380 MB for the whole app, 289 MB 20 s after the last one |
+| Battery over 8 hours | NOT MEASURED. Needs a real phone. |
+
+| Bad situation | Result |
+|---|---|
+| 1 hour locked, forced Doze (`IDLE`) and unplugged, real 30-minute Drift | PASS: 26 track changes, music released at 21.5 min and pad at 30.5 min (0.7 T and T plus margin), rain went on, about 338 MB |
+| 1-hour timer in the same run, time zone changed to New York after 15 min | PASS: stopped after 1 hour, service and notification gone, app idle |
+| Phone call while playing | PASS: paused, then went on by itself |
+| Phone call while a window is loading * | PASS: paused, then played after the call |
+| 32 window changes 1.4 s apart * | PASS: last window plays, memory fell back to 323 MB |
+| Double tap on a window * | PASS: one player screen |
+| Airplane mode; `RUNNING_CRITICAL` memory warning * | PASS: keeps playing |
+| Phone restarted while playing * | PASS: nothing starts by itself, app opens and plays |
+| Swiped away from Recents | FOUND: the sound went on with no app. Fixed, then PASS 4/4, once while loading. |
+| Back on the first screen | PASS: keeps playing |
+| Android destroys the screen in the background | PASS: keeps playing |
+| `owlofi://debug` and `owlofi://scene-preview` * | PASS: both lead to the first screen |
+| `Copy diagnostics`, pasted into a message | PASS |
+| 360 dp wide with 200% text: home, player, settings * | PASS |
+
+Two attempts at the 1-hour run were cut short: one to look into swiping away, one because the computer shut down after 20 minutes.
+
+Not tested: a real phone, headphones and Bluetooth, TalkBack, battery, a full night, and how anything sounds.

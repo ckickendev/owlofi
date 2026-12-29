@@ -81,3 +81,16 @@ Best if you do not want to compile native C++/Gradle locally on Windows (or when
    ```
 3. Run `node scripts/prepare-audio.mjs`. It reports files that were cut, very quiet, very loud, clipped or have sudden peaks.
 4. Run `npm run audio:check`, then listen to every file.
+
+## Release build for testers
+
+1. After changing `app.json`, icons or native packages, run `npx expo prebuild --platform android`. **It deletes `android/` and makes it again.** On Windows, put the short `buildStagingDirectory` block from section 2 back into `android/build.gradle` before building.
+2. Build for phones and the emulator:
+   ```powershell
+   cd android
+   .\gradlew.bat assembleRelease -PreactNativeArchitectures="arm64-v8a,x86_64"
+   ```
+   The file is `android/app/build/outputs/apk/release/app-release.apk`. Leaving out `x86_64` makes it smaller for real phones.
+3. This APK is signed with the debug key. That is fine for sending to testers directly, but Google Play needs a real key (Sprint 8), and testers will then have to uninstall the beta first.
+
+To redraw the icon and splash image, run `node scripts/make-icons.mjs`.

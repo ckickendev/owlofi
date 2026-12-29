@@ -9,7 +9,8 @@ import type {
 
 export const SESSION_LOG_STORAGE_KEY = 'owlofi.overnight_sessions.v1';
 export const HEARTBEAT_INTERVAL_SEC = 60;
-const MAX_STORED_SESSIONS = 30;
+/** Every change of window is one entry, so a week needs far more than seven. */
+const MAX_STORED_SESSIONS = 100;
 
 export interface KeyValueStorage {
   getItem(key: string): Promise<string | null>;
@@ -22,6 +23,7 @@ export class SessionLogger {
   private activeSessionId: string | null = null;
   private heartbeatHandle: AudioTimerHandle | null = null;
   private getTrackSwitchCount: () => number = () => 0;
+  private lastWrite: Promise<void> = Promise.resolve();
 
   constructor(options?: { storage?: KeyValueStorage; now?: () => number }) {
     this.storage = options?.storage ?? Storage;
@@ -42,25 +44,20 @@ export class SessionLogger {
   }
 
   public async recoverIncompleteSessions(): Promise<NightSessionLog[]> {
-    const sessions = await this.getSessions();
-    let changed = false;
-
-    const updated = sessions.map((session) => {
-      if (session.endedAt === null) {
-        changed = true;
-        return {
-          ...session,
-          endedAt: session.lastHeartbeatAt,
-          reason: 'unknown' as SessionEndReason,
-        };
-      }
-      return session;
-    });
-
-    if (changed) {
-      await this.saveSessions(updated);
-    }
-    return updated;
+    await this.update((sessions) =>
+      sessions.some((session) => session.endedAt === null)
+        ? sessions.map((session) =>
+            session.endedAt === null
+              ? {
+                  ...session,
+                  endedAt: session.lastHeartbeatAt,
+                  reason: 'unknown' as SessionEndReason,
+                }
+              : session
+          )
+        : null
+    );
+    return this.getSessions();
   }
 
   public async startSession(
@@ -85,14 +82,14 @@ export class SessionLogger {
       trackSwitches: 0,
     };
 
-    const existing = await this.getSessions();
-    const next = [entry, ...existing].slice(0, MAX_STORED_SESSIONS);
-    await this.saveSessions(next);
-
+    // Set before saving, so a stop that comes meanwhile can close this entry.
     this.activeSessionId = id;
     if (clock) {
       this.startHeartbeat(clock);
     }
+    await this.update((existing) =>
+      [entry, ...existing].slice(0, MAX_STORED_SESSIONS)
+    );
 
     return entry;
   }
@@ -115,25 +112,26 @@ export class SessionLogger {
       return;
     }
     const targetId = this.activeSessionId;
-    const sessions = await this.getSessions();
     const timestamp = this.now();
     const switches = this.getTrackSwitchCount();
 
     let found = false;
-    const updated = sessions.map((session) => {
-      if (session.id === targetId && session.endedAt === null) {
-        found = true;
-        return {
-          ...session,
-          lastHeartbeatAt: timestamp,
-          trackSwitches: switches,
-        };
-      }
-      return session;
+    await this.update((sessions) => {
+      const updated = sessions.map((session) => {
+        if (session.id === targetId && session.endedAt === null) {
+          found = true;
+          return {
+            ...session,
+            lastHeartbeatAt: timestamp,
+            trackSwitches: switches,
+          };
+        }
+        return session;
+      });
+      return found ? updated : null;
     });
 
     if (found) {
-      await this.saveSessions(updated);
       console.info(
         `[Owlofi] heartbeat: switches=${switches} at=${new Date(timestamp).toISOString()}`
       );
@@ -151,29 +149,40 @@ export class SessionLogger {
       return;
     }
 
-    const sessions = await this.getSessions();
     const timestamp = this.now();
     const switches = trackSwitches ?? this.getTrackSwitchCount();
 
-    const updated = sessions.map((session) => {
-      if (session.id === targetId && session.endedAt === null) {
-        return {
-          ...session,
-          endedAt: timestamp,
-          lastHeartbeatAt: timestamp,
-          reason,
-          trackSwitches: switches,
-        };
-      }
-      return session;
-    });
-
-    await this.saveSessions(updated);
+    await this.update((sessions) =>
+      sessions.map((session) =>
+        session.id === targetId && session.endedAt === null
+          ? {
+              ...session,
+              endedAt: timestamp,
+              lastHeartbeatAt: timestamp,
+              reason,
+              trackSwitches: switches,
+            }
+          : session
+      )
+    );
   }
 
   public stopHeartbeat(): void {
     this.heartbeatHandle?.cancel();
     this.heartbeatHandle = null;
+  }
+
+  /** One change at a time: two at once would overwrite each other's result. */
+  private update(
+    change: (sessions: NightSessionLog[]) => NightSessionLog[] | null
+  ): Promise<void> {
+    this.lastWrite = this.lastWrite.then(async () => {
+      const next = change(await this.getSessions());
+      if (next) {
+        await this.saveSessions(next);
+      }
+    });
+    return this.lastWrite;
   }
 
   private async saveSessions(sessions: NightSessionLog[]): Promise<void> {

@@ -9,8 +9,7 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#141a2e",
     "ios": {
-      "bundleIdentifier": "com.openidear.owlofi",
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.openidear.owlofi"
     },
     "android": {
       "package": "com.openidear.owlofi",
@@ -21,8 +20,13 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
+      "allowBackup": false,
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
@@ -32,7 +36,7 @@
         {
           "backgroundColor": "#141a2e",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 160
         }
       ],
       [

@@ -1,7 +1,8 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { BackHandler, View } from 'react-native';
+import { moveToBackground } from '../src/audio/appClosed';
 import { usePlayerStore } from '../src/state/playerStore';
 import { colors } from '../src/theme';
 
@@ -12,6 +13,14 @@ export default function RootLayout() {
   useEffect(() => {
     void initialize();
   }, [initialize]);
+
+  // Added before any screen, so it is asked last: only when Back would exit.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () =>
+      moveToBackground()
+    );
+    return () => sub.remove();
+  }, []);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.night }}>

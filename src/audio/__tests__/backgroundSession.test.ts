@@ -4,15 +4,30 @@ import { NativeBackgroundSession } from '../backgroundSession';
 const mockCalls: string[] = [];
 
 jest.mock('react-native-audio-api', () => ({
-  AudioManager: {},
+  AudioManager: {
+    setSystemOptions: jest.fn(),
+    observeAudioInterruptions: jest.fn(),
+    addSystemEventListener: jest.fn(),
+  },
   PlaybackNotificationManager: {
     show: jest.fn(async () => {
       mockCalls.push('show');
     }),
-    hide: jest.fn(async () => undefined),
+    hide: jest.fn(async () => {
+      mockCalls.push('hide');
+    }),
+    addEventListener: jest.fn(),
     enableControl: jest.fn(async (name: string, enabled: boolean) => {
       mockCalls.push(`${name}:${enabled}`);
     }),
+  },
+}));
+
+let mockCloseApp: (() => void) | undefined;
+jest.mock('../appClosed', () => ({
+  onAppClosed: (listener: () => void) => {
+    mockCloseApp = listener;
+    return { remove: jest.fn() };
   },
 }));
 
@@ -51,5 +66,28 @@ describe('NativeBackgroundSession media controls', () => {
     await session.showNotification(INFO);
     expect(mockCalls).toContain('pause:true');
     expect(mockCalls[mockCalls.length - 1]).toBe('show');
+  });
+
+  it('never shows the notification again after it was hidden halfway', async () => {
+    const session = new NativeBackgroundSession();
+    const showing = session.showNotification(INFO);
+    await session.hideNotification();
+    await showing;
+    expect(mockCalls.lastIndexOf('hide')).toBeGreaterThan(
+      mockCalls.lastIndexOf('show')
+    );
+  });
+
+  it('stops when the app is swiped away', () => {
+    const onStop = jest.fn();
+    new NativeBackgroundSession().attach({
+      onPlay: jest.fn(),
+      onPause: jest.fn(),
+      onStop,
+      onInterruption: jest.fn(),
+      onRouteChange: jest.fn(),
+    });
+    mockCloseApp?.();
+    expect(onStop).toHaveBeenCalledTimes(1);
   });
 });

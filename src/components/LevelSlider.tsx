@@ -39,11 +39,18 @@ export function LevelSlider({ label, value, hint, onChange }: LevelSliderProps) 
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.label}>{label}</Text>
-        <Text style={styles.percent}>{percent}%</Text>
+      {/* The slider itself says all of this, so a screen reader reads it once. */}
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={styles.texts}
+      >
+        <View style={styles.header}>
+          <Text style={styles.label}>{label}</Text>
+          <Text style={styles.percent}>{percent}%</Text>
+        </View>
+        {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       </View>
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       <View
         accessible
         accessibilityRole="adjustable"
@@ -77,6 +84,7 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: spacing.xs,
   },
+  texts: { gap: spacing.xs },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
