@@ -55,7 +55,9 @@
           ]
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "./plugins/withPurchaseActivity",
+      "./plugins/withShortNativePaths"
     ],
     "experiments": {
       "typedRoutes": true,

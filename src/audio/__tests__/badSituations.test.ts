@@ -212,6 +212,86 @@ describe('bad situations', () => {
     });
   });
 
+  describe('a 60-second preview', () => {
+    const play = (engine: AudioEngine, limit: number | null = 60) =>
+      engine.start('campfire', 'chill', undefined, limit);
+
+    it('stops by itself and says why', async () => {
+      const { engine, logs, calls } = setup();
+      await play(engine);
+      await lastContext().advanceAudioTime(58);
+      expect(engine.getSnapshot()).toMatchObject({
+        state: 'playing',
+        previewing: true,
+      });
+      await lastContext().advanceAudioTime(3);
+      await flush();
+      expect(engine.getSnapshot()).toMatchObject({
+        state: 'idle',
+        previewing: false,
+        previewEnded: true,
+      });
+      expect(openContexts()).toHaveLength(0);
+      expect(logs()[0].reason).toBe('preview');
+      expect(calls).toContain('hide');
+      await engine.start('rain-window');
+      expect(engine.getSnapshot().previewEnded).toBe(false);
+    });
+
+    it('does not count paused time or a phone call', async () => {
+      const { engine, phone } = setup();
+      await play(engine);
+      const ctx = lastContext();
+      await ctx.advanceAudioTime(40);
+      await engine.pause();
+      await engine.resume();
+      await ctx.advanceAudioTime(10);
+      phone().onInterruption(CALL_BEGAN);
+      await flush();
+      phone().onInterruption(CALL_ENDED);
+      await flush();
+      await ctx.advanceAudioTime(8);
+      expect(engine.getSnapshot().state).toBe('playing');
+      await ctx.advanceAudioTime(4);
+      await flush();
+      expect(engine.getSnapshot().state).toBe('idle');
+    });
+
+    it('plays on in the same session when Pro is bought', async () => {
+      const { engine } = setup();
+      await play(engine);
+      const ctx = lastContext();
+      await ctx.advanceAudioTime(50);
+      engine.endPreviewLimit();
+      await ctx.advanceAudioTime(600);
+      expect(engine.getSnapshot()).toMatchObject({
+        state: 'playing',
+        previewing: false,
+      });
+      expect(mockContexts).toHaveLength(1);
+    });
+
+    it('never cuts short a night that already plays in full', async () => {
+      const { engine } = setup();
+      await play(engine, null);
+      await play(engine, 60);
+      await lastContext().advanceAudioTime(600);
+      expect(engine.getSnapshot().state).toBe('playing');
+    });
+
+    it('does not follow into the next window', async () => {
+      const { engine } = setup();
+      await play(engine);
+      await lastContext().advanceAudioTime(55);
+      await engine.start('rain-window');
+      await lastContext().advanceAudioTime(600);
+      expect(engine.getSnapshot()).toMatchObject({
+        state: 'playing',
+        sceneId: 'rain-window',
+      });
+    });
+  });
+
   describe('stopping at an awkward moment', () => {
     it('plays the new window when it is picked while the old one is stopping', async () => {
       const { engine, calls, control } = setup();

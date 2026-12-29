@@ -84,7 +84,7 @@ Best if you do not want to compile native C++/Gradle locally on Windows (or when
 
 ## Release build for testers
 
-1. After changing `app.json`, icons or native packages, run `npx expo prebuild --platform android`. **It deletes `android/` and makes it again.** On Windows, put the short `buildStagingDirectory` block from section 2 back into `android/build.gradle` before building.
+1. After changing `app.json`, icons or native packages, run `npx expo prebuild --platform android`. **It deletes `android/` and makes it again**, so the next build takes about half an hour. The short Windows build path is added by `plugins/withShortNativePaths.js`.
 2. Build for phones and the emulator:
    ```powershell
    cd android
@@ -92,5 +92,7 @@ Best if you do not want to compile native C++/Gradle locally on Windows (or when
    ```
    The file is `android/app/build/outputs/apk/release/app-release.apk`. Leaving out `x86_64` makes it smaller for real phones.
 3. This APK is signed with the debug key. That is fine for sending to testers directly, but Google Play needs a real key (Sprint 8), and testers will then have to uninstall the beta first.
+
+4. Run `npm run release:check -- android/app/build/outputs/apk/release/app-release.apk` before sending it. Keys and store builds: `docs/PAYMENTS-SETUP.md`.
 
 To redraw the icon and splash image, run `node scripts/make-icons.mjs`.

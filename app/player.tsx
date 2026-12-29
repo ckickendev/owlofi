@@ -16,11 +16,13 @@ import { SceneWindow } from '../src/components/scenes/SceneWindow';
 import { SoundSheet, SoundSheetHandle } from '../src/components/SoundSheet';
 import { useIdleDim } from '../src/hooks/useIdleDim';
 import { useScreenReader } from '../src/hooks/useMotionAllowed';
+import { canPlayFully, usePurchaseStore } from '../src/purchases/purchaseStore';
 import { SCENE_INFO } from '../src/scenes/sceneInfo';
 import { usePlayerStore } from '../src/state/playerStore';
 import {
   canRetryMusic,
   describeStatus,
+  isLocked,
   isSessionOpen,
   isSleeping,
 } from '../src/state/playerView';
@@ -43,6 +45,8 @@ export default function PlayerScreen() {
       mode: s.mode,
       sceneId: s.sceneId,
       driftProgress: s.driftProgress,
+      previewing: s.previewing,
+      previewEnded: s.previewEnded,
       errorMessage: s.errorMessage,
     }))
   );
@@ -53,6 +57,8 @@ export default function PlayerScreen() {
 
   const { sceneId, state } = view;
   const open = isSessionOpen(state);
+  const fullAccess = usePurchaseStore((s) => canPlayFully(sceneId, s));
+  const locked = isLocked(view, fullAccess);
   const sleeping = isSleeping(view);
   const playing = state === 'playing' || state === 'starting';
   const { stage, touch, brighten, leave } = useIdleDim(
@@ -132,7 +138,15 @@ export default function PlayerScreen() {
             />
           ) : null}
 
-          {sleeping ? (
+          {locked ? (
+            <>
+              <Text style={styles.cardText}>{text.previewNote}</Text>
+              <Button
+                label={text.seePro}
+                onPress={() => router.push('/pro')}
+              />
+            </>
+          ) : sleeping ? (
             <Button
               kind="moon"
               label={text.backToMusic}
@@ -141,13 +155,15 @@ export default function PlayerScreen() {
           ) : (
             <Button label={text.goToSleep} onPress={goToBed} />
           )}
-          <Choice
-            title={text.driftFor}
-            options={DRIFT_DURATION_OPTIONS}
-            value={driftMinutes}
-            format={text.minutes}
-            onChange={setDriftMinutes}
-          />
+          {locked ? null : (
+            <Choice
+              title={text.driftFor}
+              options={DRIFT_DURATION_OPTIONS}
+              value={driftMinutes}
+              format={text.minutes}
+              onChange={setDriftMinutes}
+            />
+          )}
         </ScrollView>
         <View style={{ paddingBottom: insets.bottom }}>
           <SoundSheetHandle onOpen={() => setSheetOpen(true)} />

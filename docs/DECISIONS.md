@@ -94,3 +94,19 @@ Log of important technical decisions and their rationale.
 - **Swiping the app away needs a small native module (`modules/app-closed`):** `stopWithTask` does stop the service, but `ForegroundServiceManager` in the audio library starts it again because the notification still exists, so the sound went on with no app to stop it. The module reports a finishing activity to JavaScript, which stops playback normally. Screens that Android destroys to save memory are not finishing, so the music goes on through those. It is local code, not a new dependency.
 - **Back on the first screen now sends the app to the background** instead of finishing it, because finishing looks the same as being swiped away and would stop the music.
 - **The release build no longer asks for `SYSTEM_ALERT_WINDOW`, `VIBRATE` or storage**, which came from the Expo template, and `allowBackup` is off. Android could otherwise copy the playback log to the owner's cloud backup, against "data stays on this phone". `ACCESS_LOCAL_NETWORK` in the Android 17 permission list is not in our manifest; the system adds it.
+
+## 2026-12-30 — Sprint 7: Payments
+
+- **Started before Gate 2 passed**, at the owner's request. The sprint file says payments come after it. Real music and the listening tests are still open too.
+- **Pro is only looked at in `playerStore.start()`.** Nothing about payments can pause or stop sound. A plan that ends at night locks its windows the next time one is started.
+- **What is saved decides when there is no connection.** A renewing plan stays open for 7 days past its end date, because a renewal cannot be seen offline. A cancelled plan ends on its date. An older copy from the SDK never replaces newer news.
+- **The preview is counted on the audio clock**, so a pause or a call does not use it up. Buying during a preview lets the same sound play on.
+- **RevenueCat is contacted only by people who open the Pro screen or have bought.** This keeps "data stays on this phone" true for everybody else. Its device identifiers, ad tracking, diagnostics and pop-up messages are switched off. The privacy text in Settings changes when a shop is present.
+- **Offers the app cannot describe exactly are hidden**, such as a paid introductory price, instalments or a plan that is not yearly. "When and how much" has to be true.
+- **No key in a release build means nothing is sold and every window is open**, which is what the free beta needs. `release:check --store` refuses such a file for Google Play. In development, no key means a pretend shop.
+- **A Test Store key is kept out twice:** `app.config.js` stops the bundling, and `scripts/check-release.mjs` looks inside the finished file.
+- **The trial reminder is a small native module (`modules/local-reminder`)** built on Android's `JobScheduler`. `expo-notifications` would have been a new dependency and brings Firebase with it. The reminder survives a restart and never comes between 20:00 and 9:00, so it can be up to 13 hours earlier than two days. Android only: on iOS the app says that it cannot remind.
+- **`launchMode` is now `singleTop`** (`plugins/withPurchaseActivity.js`). RevenueCat warns that with `singleTask` a purchase is cancelled when the buyer has to switch to a banking app.
+- **`plugins/withShortNativePaths.js` adds the short Windows build path**, so `expo prebuild` no longer loses it.
+- **Fixed a fault from Sprint 6:** Back left the app from every screen, not only the first one, because our handler was asked before the router's.
+- **The terms and privacy text in `strings.legal` is an AI draft** and has to be read by the owner.

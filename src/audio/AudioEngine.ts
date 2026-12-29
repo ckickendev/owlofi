@@ -110,6 +110,11 @@ export class AudioEngine {
 
   private operationId = 0;
   private sleepTimerHandle: AudioTimerHandle | null = null;
+  /** Seconds of sound a preview may still play. Null means no limit. */
+  private previewLeftSec: number | null = null;
+  private previewCountingFrom: number | null = null;
+  private previewHandle: AudioTimerHandle | null = null;
+  private previewEnded = false;
   private wasPlayingBeforeInterruption = false;
   private userStoppedDuringInterruption = false;
   /** The user pressed Pause or Stop and the sound is still fading out. */
@@ -152,6 +157,8 @@ export class AudioEngine {
       driftPreview: this.driftPreview,
       sleepTimerHours: this.sleepTimerHours,
       sleepTimerEndAtMs: this.sleepTimerEndAtMs,
+      previewing: this.previewLeftSec !== null,
+      previewEnded: this.previewEnded,
       errorMessage: this.errorMessage,
     };
   }
@@ -189,13 +196,18 @@ export class AudioEngine {
   public async start(
     sceneId: SceneId,
     mode: PlaybackMode = 'chill',
-    initialLevels?: LayerLevels
+    initialLevels?: LayerLevels,
+    previewSec: number | null = null
   ): Promise<void> {
     if (
       this.sceneId === sceneId &&
       !this.halting &&
       (this.state === 'starting' || this.state === 'playing')
     ) {
+      // A window that already plays in full is never cut short from here.
+      if (previewSec === null) {
+        this.endPreviewLimit();
+      }
       this.changeMode(mode);
       return;
     }
@@ -223,6 +235,9 @@ export class AudioEngine {
     this.currentTrackName = null;
     this.trackSwitchCount = 0;
     this.errorMessage = null;
+    this.holdPreviewLimit();
+    this.previewLeftSec = previewSec;
+    this.previewEnded = false;
     this.state = 'starting';
     this.emit();
 
@@ -340,6 +355,7 @@ export class AudioEngine {
       } else {
         this.sleepTimerEndAtMs = null;
       }
+      this.runPreviewLimit();
 
       await this.logger.startSession(
         sceneId,
@@ -418,6 +434,7 @@ export class AudioEngine {
     this.wasPlayingBeforeInterruption = false;
     this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
+    this.holdPreviewLimit();
     this.drift?.pause();
     this.musicRotator?.pause();
     await this.fadeMasterAndWait(0, this.stopFadeSec);
@@ -479,6 +496,7 @@ export class AudioEngine {
       this.drift?.resume();
     }
     this.scheduleSleepTimer();
+    this.runPreviewLimit();
     this.logger.startHeartbeat(this.clock);
     await this.syncNotification('playing');
     this.emit();
@@ -810,6 +828,7 @@ export class AudioEngine {
     this.state = next;
     this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
+    this.holdPreviewLimit();
     this.drift?.pause();
     this.musicRotator?.pause();
     this.clock?.cancelAll();
@@ -906,6 +925,47 @@ export class AudioEngine {
     }
   }
 
+  /** Lets a running preview play on, without touching the sound. */
+  public endPreviewLimit(): void {
+    if (this.previewLeftSec === null) {
+      return;
+    }
+    this.holdPreviewLimit();
+    this.previewLeftSec = null;
+    this.emit();
+  }
+
+  /** Counts on the audio clock, so paused time is not taken off a preview. */
+  private runPreviewLimit(): void {
+    this.holdPreviewLimit();
+    if (this.previewLeftSec === null || !this.clock) {
+      return;
+    }
+    const opId = this.operationId;
+    this.previewCountingFrom = this.clock.currentTime;
+    this.previewHandle = this.clock.scheduleAfter(this.previewLeftSec, () => {
+      if (this.isStale(opId) || this.state !== 'playing' || this.halting) {
+        return;
+      }
+      this.previewEnded = true;
+      void this.stopInternal('preview', false);
+    });
+  }
+
+  private holdPreviewLimit(): void {
+    this.previewHandle?.cancel();
+    this.previewHandle = null;
+    if (
+      this.previewLeftSec !== null &&
+      this.previewCountingFrom !== null &&
+      this.clock
+    ) {
+      const played = this.clock.currentTime - this.previewCountingFrom;
+      this.previewLeftSec = Math.max(0, this.previewLeftSec - played);
+    }
+    this.previewCountingFrom = null;
+  }
+
   private async stopInternal(
     reason: SessionEndReason,
     skipFade: boolean
@@ -916,6 +976,7 @@ export class AudioEngine {
     this.holdAfterStart = null;
     this.logger.stopHeartbeat();
     this.cancelSleepTimerSchedule();
+    this.holdPreviewLimit();
 
     if (
       !skipFade &&
@@ -950,6 +1011,7 @@ export class AudioEngine {
     }
 
     this.halting = false;
+    this.previewLeftSec = null;
     this.state = 'idle';
     this.currentTrackId = null;
     this.currentTrackName = null;

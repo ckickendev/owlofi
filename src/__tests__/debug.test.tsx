@@ -65,7 +65,8 @@ describe('Debug player', () => {
     expect(audioEngine.start).toHaveBeenCalledWith(
       'rain-window',
       'chill',
-      DEFAULT_LAYER_LEVELS
+      DEFAULT_LAYER_LEVELS,
+      null
     );
     await waitFor(() => {
       expect(getByText(strings.notifications.explanation)).toBeTruthy();

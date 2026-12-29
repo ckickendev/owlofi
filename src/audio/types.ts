@@ -21,6 +21,7 @@ export type LayerLevels = Record<LayerName, number>;
 export type SessionEndReason =
   | 'user'
   | 'timer'
+  | 'preview'
   | 'interruption'
   | 'route'
   | 'error'
@@ -73,5 +74,9 @@ export interface EngineSnapshot {
   driftPreview: boolean;
   sleepTimerHours: SleepTimerHours;
   sleepTimerEndAtMs: number | null;
+  /** Only a short preview is playing. */
+  previewing: boolean;
+  /** The last session stopped because its preview was over. */
+  previewEnded: boolean;
   errorMessage: string | null;
 }

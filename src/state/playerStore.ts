@@ -13,6 +13,8 @@ import type {
   SceneId,
   SleepTimerHours,
 } from '../audio/types';
+import { PREVIEW_SEC } from '../purchases/access';
+import { canPlayFully, usePurchaseStore } from '../purchases/purchaseStore';
 import { loadSettings, useSettingsStore } from './settingsStore';
 
 const NOTIF_ASKED_KEY = 'owlofi.notif_permission_asked.v1';
@@ -34,6 +36,8 @@ interface PlayerStoreState {
   sessionLogs: NightSessionLog[];
   notificationPromptVisible: boolean;
   hasAskedNotificationPermission: boolean;
+  previewing: boolean;
+  previewEnded: boolean;
   errorMessage: string | null;
   initialize: () => Promise<void>;
   start: (sceneId?: SceneId, mode?: PlaybackMode) => Promise<void>;
@@ -76,6 +80,8 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   sessionLogs: [],
   notificationPromptVisible: false,
   hasAskedNotificationPermission: false,
+  previewing: false,
+  previewEnded: false,
   errorMessage: null,
 
   initialize: async () => {
@@ -84,7 +90,10 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     if (get().ready) {
       return;
     }
-    await loadSettings();
+    await Promise.all([
+      loadSettings(),
+      usePurchaseStore.getState().initialize(),
+    ]);
     const saved = useSettingsStore.getState();
     audioEngine.setDriftMinutes(saved.driftMinutes);
 
@@ -120,6 +129,8 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       driftPreview: snapshot.driftPreview,
       sleepTimerHours: snapshot.sleepTimerHours,
       sleepTimerEndAtMs: snapshot.sleepTimerEndAtMs,
+      previewing: snapshot.previewing,
+      previewEnded: snapshot.previewEnded,
       errorMessage: snapshot.errorMessage,
     }));
     if (
@@ -132,18 +143,23 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
 
   start: async (sceneId, mode) => {
     const targetScene = sceneId ?? get().sceneId;
-    const targetMode = mode ?? get().mode;
+    // The only place that looks at Pro: sound that is on is never locked.
+    const full = canPlayFully(targetScene, usePurchaseStore.getState());
+    const targetMode = full ? (mode ?? get().mode) : 'chill';
     set({ sceneId: targetScene, mode: targetMode });
     const settings = useSettingsStore.getState();
-    settings.setLastScene(targetScene);
+    if (full) {
+      settings.setLastScene(targetScene);
+    }
 
     // Sound first: the notification question never stands between tap and music.
     const playing = audioEngine.start(
       targetScene,
       targetMode,
-      settings.levelsByScene[targetScene]
+      settings.levelsByScene[targetScene],
+      full ? null : PREVIEW_SEC
     );
-    if (!get().hasAskedNotificationPermission) {
+    if (full && !get().hasAskedNotificationPermission) {
       const status = await audioEngine.checkNotificationPermission();
       if (status === 'Undetermined') {
         set({ notificationPromptVisible: true });
@@ -217,4 +233,13 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
 
 audioEngine.subscribe((snapshot) => {
   usePlayerStore.getState().applyEngineSnapshot(snapshot);
+});
+
+// Buying during a preview simply lets it play on.
+usePurchaseStore.subscribe((purchases) => {
+  const { previewing, sceneId } = usePlayerStore.getState();
+  if (previewing && canPlayFully(sceneId, purchases)) {
+    audioEngine.endPreviewLimit();
+    useSettingsStore.getState().setLastScene(sceneId);
+  }
 });

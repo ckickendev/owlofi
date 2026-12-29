@@ -6,6 +6,7 @@ import { colors, fontSize, radius, spacing, touchTargetMin } from '../theme';
 const ICONS = {
   play: 'M8 5v14l11-7z',
   pause: 'M7 5h4v14H7zM13 5h4v14h-4z',
+  close: 'M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z',
   stop: 'M7 7h10v10H7z',
   back: 'M15.4 5.4L14 4l-8 8 8 8 1.4-1.4L8.8 12z',
   settings:

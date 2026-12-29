@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { BackHandler, View } from 'react-native';
@@ -14,10 +14,11 @@ export default function RootLayout() {
     void initialize();
   }, [initialize]);
 
-  // Added before any screen, so it is asked last: only when Back would exit.
+  // Only where Back would leave the app. The order in which handlers are asked
+  // is not certain, so every other screen is left to the router.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () =>
-      moveToBackground()
+      router.canGoBack() ? false : moveToBackground()
     );
     return () => sub.remove();
   }, []);

@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, IconButton } from '../src/components/Button';
 import { buildDiagnostics } from '../src/diagnostics';
 import { appVersion, getPhoneInfo } from '../src/phoneInfo';
+import { usePurchaseStore } from '../src/purchases/purchaseStore';
 import { getAvailableScenes } from '../src/scenes/scenes';
 import { usePlayerStore } from '../src/state/playerStore';
 import { strings } from '../src/strings';
@@ -21,6 +22,7 @@ const text = strings.settings;
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const selling = usePurchaseStore((s) => s.shop !== 'off');
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace('/');
 
@@ -33,6 +35,17 @@ export default function SettingsScreen() {
             {text.title}
           </Text>
         </View>
+
+        {selling ? (
+          <Section title={strings.pro.title}>
+            <Text style={styles.body}>{strings.pro.intro}</Text>
+            <Button
+              kind="outline"
+              label={strings.player.seePro}
+              onPress={() => router.push('/pro')}
+            />
+          </Section>
+        ) : null}
 
         <Section title={text.allNight.title}>
           <Text style={styles.body}>{text.allNight.intro}</Text>
@@ -55,7 +68,16 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title={text.privacy.title}>
-          <Text style={styles.body}>{text.privacy.body}</Text>
+          <Text style={styles.body}>
+            {selling ? text.privacy.withShop : text.privacy.body}
+          </Text>
+          {selling ? (
+            <Button
+              kind="outline"
+              label={text.privacy.open}
+              onPress={() => router.push('/legal')}
+            />
+          ) : null}
         </Section>
 
         <DiagnosticsSection />
@@ -87,6 +109,11 @@ export default function SettingsScreen() {
               kind="outline"
               label={text.preview}
               onPress={() => router.push('/scene-preview')}
+            />
+            <Button
+              kind="outline"
+              label={strings.demoStore.title}
+              onPress={() => router.push('/demo-store')}
             />
           </>
         ) : null}

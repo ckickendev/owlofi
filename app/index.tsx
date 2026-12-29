@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { SceneId } from '../src/audio/types';
 import { IconButton } from '../src/components/Button';
 import { SceneWindow } from '../src/components/scenes/SceneWindow';
+import { canPlayFully, usePurchaseStore } from '../src/purchases/purchaseStore';
 import { type SceneInfo, orderScenes } from '../src/scenes/sceneInfo';
 import { isSceneReady } from '../src/scenes/scenes';
 import { usePlayerStore } from '../src/state/playerStore';
@@ -104,11 +105,14 @@ function SceneCard({
   onPress,
 }: SceneCardProps) {
   const ready = isSceneReady(scene.id);
+  const locked = usePurchaseStore((s) => !canPlayFully(scene.id, s));
   const note = !ready
     ? strings.home.comingSoon
     : playing
       ? strings.home.nowPlaying
-      : null;
+      : locked
+        ? strings.home.proNote
+        : null;
   return (
     <Pressable
       accessibilityRole="button"
@@ -119,7 +123,9 @@ function SceneCard({
         ready
           ? playing
             ? strings.home.openHint
-            : strings.home.playHint
+            : locked
+              ? strings.home.previewHint
+              : strings.home.playHint
           : undefined
       }
       accessibilityState={{ disabled: !ready }}

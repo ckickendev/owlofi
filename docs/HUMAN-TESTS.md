@@ -70,3 +70,16 @@ See full step-by-step instructions and `adb` commands in `docs/OVERNIGHT-TEST.md
 - [ ] The icon and the opening screen look right.
 
 **GATE 2 (the owner decides):** you use it for 5 nights; 5 people who already play music at night use it for 7 nights with `docs/BETA-GUIDE.md`; at least 3 of them open it on 4 or more nights and say they would pay.
+
+## Sprint 7: Payments
+
+Set up first: `docs/PAYMENTS-SETUP.md`.
+
+- [ ] With the Test Store key: buy yearly, buy lifetime, cancel, and let one fail. The message is right each time and the windows open only after success.
+- [ ] Test Store: let the yearly plan run out (about 5 hours) while a Pro window plays. The sound goes on; the next start is a preview.
+- [ ] Turn on airplane mode after buying and restart the app: every window is still open.
+- [ ] Remove the app, install it again, tap `Restore purchases`: Pro is back.
+- [ ] Google Play with a licence tester: buy, use a payment that waits for approval, and cancel in the Play Store.
+- [ ] Pay with a card that opens a banking app: switching apps does not cancel the purchase.
+- [ ] Show the Pro screen to someone else and ask when they pay and how much. They answer correctly without help.
+- [ ] Read `Settings > Terms and privacy` in full and correct it.

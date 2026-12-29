@@ -62,3 +62,11 @@
 - Release build tested on an emulator (see `docs/TEST-LOG.md`). Debug screens are closed there.
 - Open: starting a window takes about 5.5 s on the emulator.
 - Remaining before testers get it: real music with licences, the Sprint 6 section of `docs/HUMAN-TESTS.md`, Gate 1 on a real phone.
+
+## Sprint 7: Payments — CODE DONE (real store not tested)
+- Started at the owner's request before Gate 2.
+- New: `src/purchases/`, `app/pro.tsx`, `app/legal.tsx`, `app/demo-store.tsx` (development only), `modules/local-reminder/`, `plugins/`, `app.config.js`, `scripts/check-release.mjs`, `docs/PAYMENTS-SETUP.md`. New dependency: `react-native-purchases` 12.5.2, named by the sprint file.
+- Automated checks: `typecheck`, `lint`, `audio:check` and `test` PASS (24 suites / 188 tests).
+- Emulator: all flows with the pretend shop, and the release build without a key (see `docs/TEST-LOG.md`).
+- NOT done, needs the owner's accounts: any purchase through RevenueCat's Test Store or Google Play. The adapter `revenueCatStore.ts` has only run against a mock.
+- Remaining: `docs/PAYMENTS-SETUP.md` and the Sprint 7 section of `docs/HUMAN-TESTS.md`.

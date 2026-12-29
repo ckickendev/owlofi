@@ -167,3 +167,35 @@ Release APK, placeholder sounds. Nobody listened. Items marked * ran on earlier 
 Two attempts at the 1-hour run were cut short: one to look into swiping away, one because the computer shut down after 20 minutes.
 
 Not tested: a real phone, headphones and Bluetooth, TalkBack, battery, a full night, and how anything sounds.
+
+### 2026-12-29/30 — Sprint 7 (clean emulator, Android 17, no audio output, NOT a real phone)
+
+Development build with the **pretend shop**. No RevenueCat key was available, so nothing here tests the real store.
+
+| Check | Result |
+|---|---|
+| Preview of a Pro window | PASS: stopped by itself about 60 s after it started, then "That was the preview" |
+| Failed and cancelled purchase | PASS: a clear message; nothing after a cancel |
+| Payment waiting for approval, app restarted, then approved | PASS: opens by itself |
+| Buying while a preview plays | PASS: still playing 75 s later |
+| Plan ends during Sleep | PASS: goes on playing, "Back to music" still there |
+| Next start after the plan ended | PASS: 60-second preview again |
+| Offline with a saved purchase | PASS: windows stay open |
+| Trial reminder | PASS: set for January 3 at 20:00 for a trial ending January 5, still there after a restart, removed when the plan is cancelled, opens the Pro screen when tapped. Shown by forcing the job, not by waiting. |
+| Notifications not allowed | PASS: says it cannot remind, and the button asks Android |
+| Back from the Pro screen | FOUND: left the app. Fixed, then PASS. |
+| 360 dp wide with 200% text, Pro screen | First part readable; the rest was not looked at |
+
+Release build without a key:
+
+| Check | Result |
+|---|---|
+| APK size (arm64 + x86_64) | 90.1 MB, measured (was 87.3 MB) |
+| First start | 0.49 s (`TotalTime`) |
+| Every window plays in full, no Pro labels | PASS |
+| `owlofi://pro` and `owlofi://demo-store` | PASS: both lead to the first screen |
+| `release:check` | PASS; with `--store` it fails, as it should |
+| Bundling with a made-up `test_` key | PASS: stops with an error |
+| Swiped away from Recents | PASS 2/2 when the app was really closed; two other swipes missed |
+
+Not tested: RevenueCat, Google Play, a real phone, TalkBack, iOS.
